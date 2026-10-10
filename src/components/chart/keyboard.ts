@@ -39,7 +39,13 @@ export interface KeyboardDeps {
 // Delete/Backspaceキーで選択中の図形を削除、Cmd/Ctrl+Zで取り消し、Cmd/Ctrl+C・Vでコピー&ペースト
 // （Macのキーボードは物理削除キーが実は⌫=Backspaceで、fn+⌫でようやくDeleteになるため両方拾う）。
 // windowのkeydownに登録する関数を返す（登録・解除はCandleChart側）
-export function createKeyboardHandler(deps: KeyboardDeps): (e: KeyboardEvent) => void {
+export type KeyboardHandler = ((e: KeyboardEvent) => void) & {
+  // 右クリックメニューの「コピー」用: Cmd/Ctrl+Cの直後にCmd/Ctrl+Vを押したのと同じ（コピー＝複製まで行い、
+  // 複製を選択状態にする。続けてCmd/Ctrl+Vを押すと、さらにずれて複製される）
+  duplicateFigure: (target: LineSelection) => void;
+};
+
+export function createKeyboardHandler(deps: KeyboardDeps): KeyboardHandler {
   const { slotRef, chartRef, seriesRef, timeToX, pixelToTime } = deps;
 
   const paste = (series: ISeriesApi<'Candlestick'>, cb: LineSelection) => {
@@ -104,7 +110,7 @@ export function createKeyboardHandler(deps: KeyboardDeps): (e: KeyboardEvent) =>
     }
   };
 
-  return (e: KeyboardEvent) => {
+  const handler = (e: KeyboardEvent) => {
     // 4画面時、Delete/Undo/コピペ等は「最後にマウス操作した1枠」だけに効かせる
     // （全インスタンスがwindowのkeydownを見ているため、絞らないと同じキー入力に
     // 全枠が反応してしまう。例: Cmd+Vで意図せず4つ複製される）
@@ -150,4 +156,12 @@ export function createKeyboardHandler(deps: KeyboardDeps): (e: KeyboardEvent) =>
       paste(seriesRef.current, clipboard);
     }
   };
+
+  return Object.assign(handler, {
+    duplicateFigure: (target: LineSelection) => {
+      if (!seriesRef.current) return;
+      clipboard = target;
+      paste(seriesRef.current, target);
+    },
+  });
 }

@@ -5,7 +5,7 @@ import {
   type Time, type Logical, type UTCTimestamp, type CandlestickData, type IPriceLine,
 } from 'lightweight-charts';
 import { useTraderStore } from '../store/useTraderStore';
-import type { Candle, TimeframeSec, HigherTfHideKind } from '../types';
+import type { Candle, TimeframeSec, HigherTfHideKind, LineSelection } from '../types';
 import { TIMEFRAMES, HIDABLE_TIMEFRAMES, isHiddenTimeframesVisibleAt, isTwoOrMoreAbove } from '../types';
 import { inferPipSize, pricePrecision } from '../lib/pips';
 import { CHART_FONT_FAMILY, CHART_AXIS_TEXT_COLOR, CHART_AXIS_FONT_SIZE, DASH_TO_STYLE } from '../lib/chartTheme';
@@ -332,13 +332,15 @@ export function CandleChart({
 
   // 右クリックメニュー（ブラウザ標準の代わりに出す独自メニュー）。nullなら非表示。
   // clientX/Yはメニューの表示位置、timeはクリックした位置の時刻
-  const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number; time: number; onArrow: boolean } | null>(null);
+  const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number; time: number; addVLine: boolean; figure: LineSelection | null } | null>(null);
   const ctxMenuElRef = useRef<HTMLDivElement>(null);
+  // 右クリックメニューの「コピー」（複製まで行う）。キーボード処理の中身を初期化effectから受け取る
+  const duplicateFigureRef = useRef<(target: LineSelection) => void>(() => {});
   useEffect(() => {
     if (!ctxMenu) return;
     const close = () => setCtxMenu(null);
     // メニュー自身の上のmousedownでは閉じない（閉じるとclickが届かない）
-    const closeOutside = (e: MouseEvent) => { if (!ctxMenuElRef.current?.contains(e.target as Node)) close(); };
+    const closeOutside = (e: MouseEvent) => { if (!(e.target instanceof Node && ctxMenuElRef.current?.contains(e.target))) close(); };
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };
     window.addEventListener('mousedown', closeOutside);
     window.addEventListener('keydown', onKey);
@@ -1328,30 +1330,47 @@ export function CandleChart({
       beginEditExistingText(textId);
     };
 
-    // 右クリック。垂直線の上なら、その時刻へジャンプ同期（ジャンプモードの足クリックと同じ動作）。
-    // それ以外のプロット領域ではブラウザ標準のメニューの代わりに独自メニュー（ここにジャンプ）を出す
+    // 右クリック。ブラウザ標準のメニューの代わりに独自メニューを出す（価格軸・日付軸の上は標準のまま）。
+    // 項目: 「ここにジャンプ」（その位置に垂直線を引いてからジャンプ同期。矢印・垂直線の上では垂直線を
+    // 足さず、矢印は矢先、垂直線はその線の時刻へ）と、図形の上なら「コピー」（Cmd/Ctrl+Cと同じ）
     const onContextMenu = (e: MouseEvent) => {
       const rect = container.getBoundingClientRect();
       const x = e.clientX - rect.left, y = e.clientY - rect.top;
-      const id = findVLineNear(x);
-      if (id !== null) {
-        const v = getVisibleDrawings().vlines.find(vl => vl.id === id);
-        if (v) {
-          e.preventDefault();
-          useTraderStore.getState().jumpSyncTo(mySourceIdRef.current, v.time);
-          return;
-        }
-      }
-      // 価格軸・日付軸の上では何もしない（標準のメニューのまま）
       const ts = chart.timeScale();
       if (x >= ts.width() || y >= rect.height - ts.height()) return;
-      // 矢印の上なら、矢印が指し示す足（矢先の時刻）へ。垂直線は引かない
+      const vis = getVisibleDrawings();
+      // 掴む判定と同じ「近さ」で、右クリックした位置の図形を探す（より具体的なものを先に、全幅・全高で当たる水平線・垂直線は後）
+      let figure: LineSelection | null = null;
+      let time: number | null = null;
+      let addVLine = true;
       const arrowId = findArrowNear(x, y);
-      const arrow = arrowId === null ? undefined : getVisibleDrawings().arrows.find(a => a.id === arrowId);
-      const time = arrow ? arrow.time2 : pixelToTime(x);
+      const arrow = arrowId === null ? undefined : vis.arrows.find(a => a.id === arrowId);
+      if (arrow) { figure = { kind: 'arrow', id: arrow.id }; time = arrow.time2; addVLine = false; }
+      if (!figure) {
+        const textId = findTextNear(x, y);
+        const trendId = findTrendLineNear(x, y);
+        const channelId = findChannelBaseNear(x, y) ?? findChannelOffsetLineNear(x, y);
+        const rectId = findRectBorderNear(x, y);
+        const brushId = findBrushNear(x, y);
+        if (textId !== null) figure = { kind: 'text', id: textId };
+        else if (trendId !== null) figure = { kind: 'trend', id: trendId };
+        else if (channelId !== null) figure = { kind: 'channel', id: channelId };
+        else if (rectId !== null) figure = { kind: 'rect', id: rectId };
+        else if (brushId !== null) figure = { kind: 'brush', id: brushId };
+      }
+      if (!figure) {
+        const vId = findVLineNear(x);
+        const v = vId === null ? undefined : vis.vlines.find(vl => vl.id === vId);
+        if (v) { figure = { kind: 'v', id: v.id }; time = v.time; addVLine = false; }
+      }
+      if (!figure) {
+        const hId = findHLineNear(y);
+        if (hId !== null) figure = { kind: 'h', id: hId };
+      }
+      if (time === null) time = pixelToTime(x);
       if (time === null) return;
       e.preventDefault();
-      setCtxMenu({ x: e.clientX, y: e.clientY, time, onArrow: arrow !== undefined });
+      setCtxMenu({ x: e.clientX, y: e.clientY, time, addVLine, figure });
     };
 
     container.addEventListener('mousedown', onMouseDown);
@@ -1362,6 +1381,7 @@ export function CandleChart({
 
     // Delete/Backspace・取り消し・コピー&ペースト（chart/keyboard.ts）
     const onKeyDown = createKeyboardHandler({ slotRef, chartRef, seriesRef, timeToX, pixelToTime });
+    duplicateFigureRef.current = onKeyDown.duplicateFigure;
     window.addEventListener('keydown', onKeyDown);
 
     // ウィンドウリサイズ + Controls 高さ変化（ポジション増減）+ 1画面⇔4画面のレイアウト
@@ -1968,27 +1988,39 @@ export function CandleChart({
       {ctxMenu && (
         <div
           ref={ctxMenuElRef}
-          // 画面の右端・下端にはみ出さない位置へ寄せる（メニューは約160×36px）
+          // 画面の右端・下端にはみ出さない位置へ寄せる（メニューは約160px幅・1項目約36px）
           style={{
             position: 'fixed', zIndex: 120,
-            left: Math.min(ctxMenu.x, window.innerWidth - 170), top: Math.min(ctxMenu.y, window.innerHeight - 46),
+            left: Math.min(ctxMenu.x, window.innerWidth - 170), top: Math.min(ctxMenu.y, window.innerHeight - (ctxMenu.figure ? 82 : 46)),
             backgroundColor: '#1a1a1a', border: '1px solid #2a2a2a', borderRadius: '6px',
             padding: '4px', boxShadow: '0 4px 16px rgba(0,0,0,0.6)',
           }}
           onContextMenu={e => e.preventDefault()}
         >
-          <div
-            onClick={() => {
-              // その場所に垂直線を引いてから、その時刻へジャンプ同期する（矢印の上では垂直線は引かない）
-              const st = useTraderStore.getState();
-              if (!ctxMenu.onArrow) st.addVLine(ctxMenu.time);
-              st.jumpSyncTo(mySourceId, ctxMenu.time);
-              setCtxMenu(null);
-            }}
-            onMouseEnter={e => { e.currentTarget.style.backgroundColor = '#2a2a2a'; }}
-            onMouseLeave={e => { e.currentTarget.style.backgroundColor = 'transparent'; }}
-            style={{ padding: '6px 14px', fontSize: '13px', color: '#e0e0e0', cursor: 'pointer', borderRadius: '4px', whiteSpace: 'nowrap' }}
-          >ここにジャンプ</div>
+          {([
+            {
+              label: 'ここにジャンプ',
+              run: () => {
+                // その場所に垂直線を引いてから、その時刻へジャンプ同期する（矢印・垂直線の上では垂直線は引かない）
+                const st = useTraderStore.getState();
+                if (ctxMenu.addVLine) st.addVLine(ctxMenu.time);
+                st.jumpSyncTo(mySourceId, ctxMenu.time);
+              },
+            },
+            ...(ctxMenu.figure ? [{
+              label: 'コピー',
+              // コピーと貼り付け（Cmd/Ctrl+C→V）をまとめて行い、複製を選択状態にする
+              run: () => duplicateFigureRef.current(ctxMenu.figure as LineSelection),
+            }] : []),
+          ]).map(item => (
+            <div
+              key={item.label}
+              onClick={() => { item.run(); setCtxMenu(null); }}
+              onMouseEnter={e => { e.currentTarget.style.backgroundColor = '#2a2a2a'; }}
+              onMouseLeave={e => { e.currentTarget.style.backgroundColor = 'transparent'; }}
+              style={{ padding: '6px 14px', fontSize: '13px', color: '#e0e0e0', cursor: 'pointer', borderRadius: '4px', whiteSpace: 'nowrap' }}
+            >{item.label}</div>
+          ))}
         </div>
       )}
       <ChartHeader
