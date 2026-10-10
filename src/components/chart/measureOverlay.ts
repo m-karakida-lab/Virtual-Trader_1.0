@@ -3,6 +3,7 @@ import type { Candle } from '../../types';
 import { inferPipSize, pricePrecision } from '../../lib/pips';
 import type { Getter, ReadRef } from './refs';
 import { candleIndexAt } from './candleIndex';
+import { useTraderStore } from '../../store/useTraderStore';
 
 function fmtDuration(sec: number): string {
   const abs = Math.abs(sec);
@@ -110,6 +111,11 @@ export function createUpdateMeasureBox(deps: MeasureOverlayDeps) {
 
     label.style.display = 'block';
     label.style.left = `${x2 + 8}px`;
-    label.style.top = `${y2}px`;
+    // 通常はカーソルの右下。下に置くと日付軸欄に被る・その下に潜る場合は、カーソルの上側に出す
+    // （上側にも収まらない時は元の位置のまま）
+    const plotBottom = overlay.clientHeight - useTraderStore.getState().chartBottomMargin;
+    const labelH = label.offsetHeight;
+    const above = y2 - labelH - 8;
+    label.style.top = `${y2 + labelH > plotBottom && above >= 0 ? above : y2}px`;
   };
 }
