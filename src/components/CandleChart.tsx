@@ -44,6 +44,8 @@ import { createTextMoveTool } from './chart/textMoveTool';
 import { createMeasureTool } from './chart/measureTool';
 import { createVLineTool } from './chart/vlineTool';
 import { usePriceLines } from './chart/usePriceLines';
+import { candleIndexAt } from './chart/candleIndex';
+import { publishSyncScroll, subscribeSyncScroll } from './chart/syncScroll';
 import {
   useIndicatorSeries, EMA_COLOR, SMA_COLOR, BB_BASIS_COLOR, BB_SILVER, CLOUD_A_COLOR, CLOUD_B_COLOR,
 } from './chart/useIndicatorSeries';
@@ -984,6 +986,41 @@ export function CandleChart({
     // wheelイベントでも同様に再同期する
     container.addEventListener('wheel', onRangeChange, { passive: true });
 
+    // 同期スクロール: ユーザーのドラッグ・ホイール中だけ中央の時刻を配り、受け取った側は
+    // 横幅（ズーム）を保ったまま中央を合わせる。受け取り側の変更では配らない（applyingSync）
+    let syncMouseDown = false;
+    let syncLastWheel = 0;
+    let applyingSync = false;
+    const onSyncMouseDown = () => { syncMouseDown = true; };
+    const onSyncMouseUp = () => { syncMouseDown = false; };
+    const onSyncWheel = () => { syncLastWheel = performance.now(); };
+    container.addEventListener('mousedown', onSyncMouseDown);
+    window.addEventListener('mouseup', onSyncMouseUp);
+    container.addEventListener('wheel', onSyncWheel, { passive: true });
+    const onRangeForSync = () => {
+      if (applyingSync || !useTraderStore.getState().syncScroll) return;
+      if (!syncMouseDown && performance.now() - syncLastWheel > 300) return;
+      const cs = displayCandlesRef.current;
+      const range = chart.timeScale().getVisibleLogicalRange();
+      if (!range || cs.length === 0) return;
+      const i = Math.min(cs.length - 1, Math.max(0, Math.round((range.from + range.to) / 2)));
+      publishSyncScroll(mySourceIdRef.current, cs[i].time as number);
+    };
+    chart.timeScale().subscribeVisibleLogicalRangeChange(onRangeForSync);
+    const unsubSync = subscribeSyncScroll((fromId, time) => {
+      if (fromId === mySourceIdRef.current || !useTraderStore.getState().syncScroll) return;
+      const cs = displayCandlesRef.current;
+      const range = chart.timeScale().getVisibleLogicalRange();
+      if (!range || cs.length === 0) return;
+      const span = range.to - range.from;
+      // 最終足より先へは行かない
+      const idx = Math.min(candleIndexAt(cs, time), effectiveCursorRef.current >= 0 ? effectiveCursorRef.current : cs.length - 1);
+      applyingSync = true;
+      chart.timeScale().setVisibleLogicalRange({ from: idx - span / 2, to: idx + span / 2 });
+      applyingSync = false;
+      captureFollowAnchorFromCurrentView();
+    });
+
     // クリックで水平線 / 垂直線を配置、または 指値・TP・SL の価格を取得（各モード中のみ）
     chart.subscribeClick(param => {
       // Phase 2: 非メインパネルでも水平線/垂直線/テキスト配置・pickTargetでの価格指定を許可する
@@ -1475,6 +1512,11 @@ export function CandleChart({
       window.removeEventListener('mousemove', onWindowMouseMoveForPriceScale);
       window.removeEventListener('mouseup', onWindowMouseUpForPriceScale);
       container.removeEventListener('wheel', onRangeChange);
+      container.removeEventListener('mousedown', onSyncMouseDown);
+      window.removeEventListener('mouseup', onSyncMouseUp);
+      container.removeEventListener('wheel', onSyncWheel);
+      chart.timeScale().unsubscribeVisibleLogicalRangeChange(onRangeForSync);
+      unsubSync();
       chart.unsubscribeCrosshairMove(onCrosshairMove);
       chart.unsubscribeCrosshairMove(onCrosshairMoveForSeparatorLabels);
       if (saveViewTimerRef.current !== undefined) window.clearTimeout(saveViewTimerRef.current);
