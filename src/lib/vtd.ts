@@ -60,3 +60,38 @@ export function buildVtdBundle(csvText: string, drawings: VtdDrawings): string {
   const body = csvText.endsWith('\n') ? csvText : csvText + '\n';
   return body + VTD_MARKER + JSON.stringify(drawings);
 }
+
+// 複数のCSVファイルを1つの.vtdにまとめる（結合保存）。大容量（年ごとの1分足など）でも全文を
+// 文字列としてメモリに載せないよう、Blobのスライスをつないで作る。各ファイルは末尾の
+// 制御文字・空行（DOS由来の0x1A等）を切り落としてから改行でつなぐ（DuckDB読込側と同じ扱い。
+// 中間に残ると再読込時にCSVパーサーが壊れる）。files は読込時と同じ順（ファイル名昇順）で渡す。
+// 改行コードは先頭のファイルに揃える（CRLFのCSVをLFでつなぐと、DuckDBが改行コードを
+// CRLFと判定した上で境界の行が2行ぶん1行に繋がり、列数不一致で読み込みに失敗する）
+async function stripTrailingGarbage(file: Blob): Promise<Blob> {
+  const tail = new Uint8Array(await file.slice(Math.max(0, file.size - 64)).arrayBuffer());
+  let end = tail.length;
+  while (end > 0 && [0x1a, 0x00, 0x0a, 0x0d].includes(tail[end - 1])) end--;
+  return file.slice(0, file.size - (tail.length - end));
+}
+
+// 先頭の一部だけを見てCRLFかを判定する（全文は読まない）
+async function usesCrlf(file: Blob): Promise<boolean> {
+  const head = new Uint8Array(await file.slice(0, 4096).arrayBuffer());
+  for (let i = 0; i + 1 < head.length; i++) if (head[i] === 0x0d && head[i + 1] === 0x0a) return true;
+  return false;
+}
+
+export async function buildVtdBlob(files: Blob[], drawings: VtdDrawings): Promise<Blob> {
+  const eol = files.length > 0 && await usesCrlf(files[0]) ? '\r\n' : '\n';
+  const parts: BlobPart[] = [];
+  for (const f of files) {
+    let body: Blob = await stripTrailingGarbage(f);
+    // 先頭と改行コードが違うファイルは、そのファイルだけ読み直して揃える（混在を防ぐ）
+    if ((await usesCrlf(f) ? '\r\n' : '\n') !== eol) {
+      body = new Blob([(await body.text()).replace(/\r?\n/g, eol)]);
+    }
+    parts.push(body, eol);
+  }
+  parts.push(VTD_MARKER, JSON.stringify(drawings));
+  return new Blob(parts, { type: 'text/plain' });
+}

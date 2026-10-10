@@ -19,7 +19,7 @@
 - 開いた履歴（Chrome/Edgeのみ、最大12件、`openHistory.ts`）。「ファイル選択▾」から選択、行の×で個別削除（`removeFromHistory`）
 - 1分足→5m/15m/1H/4H/1D/1W/MNへDuckDBで集計。表示はJST（CSVはEU夏時間ルールGMT+2/+3前提で変換）
 - 通貨記号はファイル名から検出（円換算はしない）。価格精度はJPYクロス3桁・他5桁
-- `.vtd`保存（単一ファイル読込時のみ）: CSV＋描画全8種＋`closedTrades`＋`cursorTime`を1ファイル化。vtdを開いた時だけ「上書き保存」、上書き1回成功で10分ごとの差分自動保存が武装（`autoSaveArmed`/`autoSaveTick`、新規読込で解除。武装中は「vtd上書き保存」の文字が青）
+- `.vtd`保存: CSV＋描画全8種＋`closedTrades`＋`cursorTime`を1ファイル化。vtdを開いた時だけ「上書き保存」、上書き1回成功で10分ごとの差分自動保存が武装（`autoSaveArmed`/`autoSaveTick`、新規読込で解除。武装中は「vtd上書き保存」の文字が青）。複数ファイル読込時は全CSVを結合して新しい.vtdとしてダウンロード（`rawCsvFiles`＋`buildVtdBlob`、Blobスライスでつなぐので全文を文字列にしない。各ファイル末尾の0x1A・改行は切り落とす。上書き・自動保存の対象外）
 - vtd対象外: 建玉・未約定注文・残高設定（残高は初期残高＋復元取引の損益で再計算）、ズーム位置。読込時は`findCursorForTime`で現在の時間軸へcursorを復元
 
 ### チャート表示
@@ -197,7 +197,7 @@ DuckDB: `candles_1m`（ts BIGINT, open/high/low/close DOUBLE, volume BIGINT）�
 - `jumpToTime`は前進時のみ約定判定（判定は`processOrderRange`が1本ずつ）
 - `jumpToTime`は通常モードでcursorを戻さない（`Math.max`）。`{rewind:true}`のみ戻す（約定は取り消さない）
 - P&Lはクオート通貨のまま
-- `rawCsvText`は単一ファイル読込時のみ
+- `rawCsvText`は単一ファイル読込時のみ、`rawCsvFiles`は複数ファイル読込時のみ
 - CSV再読込で描画8種・`closedTrades`・`positions`・`pendingOrders`を全リセット。時間軸切替では保持
 - BBは`showBB`OFFでも計算継続し`visible:false`。`overlaysHidden`は`visible:false`でなく透明色（オートスケール維持）
 - OrderPanelのTP/SL再現は「再現したエントリー価格」基準（現在値基準だとRRが崩れる）

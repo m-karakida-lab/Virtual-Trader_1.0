@@ -68,7 +68,8 @@ export function FileLoader() {
   const isLoading   = useTraderStore(s => s.isLoading);
   const loadingMsg  = useTraderStore(s => s.loadingMsg);
   const saveChartFile = useTraderStore(s => s.saveChartFile);
-  const canSave     = useTraderStore(s => s.rawCsvText !== null);
+  const canSave     = useTraderStore(s => s.rawCsvText !== null || s.rawCsvFiles !== null);
+  const isMergedSave = useTraderStore(s => s.rawCsvFiles !== null);
   const canOverwrite = useTraderStore(s => s.rawFileHandle !== null && s.rawFileIsBundle);
   const autoSaveArmed = useTraderStore(s => s.autoSaveArmed);
   const loadedFileLabel = useTraderStore(s => s.loadedFileLabel);
@@ -197,7 +198,9 @@ export function FileLoader() {
       {canSave && (
         <button
           onClick={saveChartFile}
-          title={canOverwrite
+          title={isMergedSave
+            ? '読み込んだ複数のCSVを結合し、水平線・垂直線・四角形などと1つの.vtdファイルにまとめて保存する（新しいファイルとしてダウンロード）'
+            : canOverwrite
             ? '水平線・垂直線・四角形をCSVと1つのファイルにまとめて上書き保存する（元のファイルへ直接書き込み）'
             : '水平線・垂直線・四角形をCSVと1つのファイルにまとめて保存（同じファイル選択欄からそのまま再読込できる）'}
           style={{

@@ -3,7 +3,7 @@ import type { Candle, Position, ClosedTrade, PendingOrder, OrderType, Side, Time
 import { LINE_COLORS, TIMEFRAMES, DEFAULT_BRUSH_SMOOTHING, HIDABLE_TIMEFRAMES, timeframeHideKey, isHiddenTimeframesVisibleAt } from '../types';
 import { initDuckDB, loadCSVFiles, queryCandles } from '../lib/duckdb';
 import { detectQuoteCurrency, detectPairSymbol } from '../lib/currency';
-import { splitVtdBundle, buildVtdBundle } from '../lib/vtd';
+import { splitVtdBundle, buildVtdBundle, buildVtdBlob } from '../lib/vtd';
 import { writeToHandle } from '../lib/openHistory';
 import { findBucketIndexContaining, buildPartialCandle } from '../lib/partialCandle';
 import { processOrderRange } from '../lib/orderMatching';
@@ -302,7 +302,8 @@ interface TraderState {
   closedTrades: ClosedTrade[]; // 決済済みトレード履歴（チャート上のマーカー表示用）
   quoteCurrency: string; // 残高・損益の単位（読み込んだペアのクオート通貨。例: EURUSD→USD）
   symbol: string; // 読み込んだ通貨ペアのシンボル（例: "USDJPY"）。チャートヘッダー表示用
-  rawCsvText: string | null; // 保存機能用。単一ファイル読み込み時のみ保持（複数ファイルは非対応）
+  rawCsvText: string | null; // 保存機能用。単一ファイル読み込み時のみ保持
+  rawCsvFiles: File[] | null; // 複数ファイル読み込み時のみ保持（結合してvtd保存する用。読込時と同じファイル名昇順）
   rawFileHandle: FileSystemFileHandle | null; // File System Access APIで開いた時のみ保持。上書き保存に使う
   rawFileIsBundle: boolean; // rawFileHandleが指すファイルが既にvtdバンドル（マーカー入り）だったか。
                              // falseなら素のCSVを開いた直後で、上書きすると元データが壊れるため直接書き込みを許可しない
@@ -638,6 +639,7 @@ export const useTraderStore = create<TraderState>((set, get) => ({
   quoteCurrency: 'JPY',
   symbol: '',
   rawCsvText: null,
+  rawCsvFiles: null,
   rawFileHandle: null,
   rawFileIsBundle: false,
   autoSaveArmed: false,
@@ -796,6 +798,7 @@ export const useTraderStore = create<TraderState>((set, get) => ({
         selected: null, drawHistory: [],
         quoteCurrency, symbol,
         rawCsvText,
+        rawCsvFiles: fileArray.length > 1 ? [...fileArray].sort((a, b) => a.name.localeCompare(b.name)) : null,
         rawFileHandle: fileArray.length === 1 ? (fileHandle ?? null) : null,
         // drawings!==null は、開いたファイル自体が既にvtdバンドル（マーカー入り）だったことを意味する。
         // 素のCSVを開いただけの場合はfalseにし、上書き保存で元データを壊さないようにする
@@ -828,9 +831,27 @@ export const useTraderStore = create<TraderState>((set, get) => ({
   // 中身だけがバンドル形式に書き換わってしまう。素のCSVの初回保存は必ずダウンロード
   // （新しい.vtdファイルとして書き出す）に倒す
   saveChartFile: async () => {
-    const { rawCsvText, rawFileHandle, rawFileIsBundle, loadedFileLabel, lines, vlines, rects, trendLines, channels, arrows, brushes, texts, closedTrades, candles, cursor } = get();
-    if (rawCsvText === null) return;
+    const { rawCsvText, rawCsvFiles, rawFileHandle, rawFileIsBundle, loadedFileLabel, lines, vlines, rects, trendLines, channels, arrows, brushes, texts, closedTrades, candles, cursor } = get();
+    if (rawCsvText === null && rawCsvFiles === null) return;
     const cursorTime = candles[cursor]?.time;
+    // 複数ファイルを読み込んでいる場合は、全ファイルを結合して新しい.vtdとしてダウンロードする
+    // （上書き先が無いので、手動・自動の上書き保存の対象にはならない）
+    if (rawCsvText === null && rawCsvFiles !== null) {
+      set({ loadingMsg: `${rawCsvFiles.length}件のCSVを結合して保存中...` });
+      const blob = await buildVtdBlob(rawCsvFiles, { lines, vlines, rects, trendLines, channels, arrows, brushes, texts, closedTrades, cursorTime });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${rawCsvFiles[0].name.replace(/\.(csv|vtd)$/i, '')}_結合${rawCsvFiles.length}件.vtd`;
+      a.click();
+      URL.revokeObjectURL(url);
+      set({ loadingMsg: `✓ ${rawCsvFiles.length}件のCSVを結合して保存しました` });
+      setTimeout(() => {
+        if (get().loadingMsg.startsWith('✓')) set({ loadingMsg: '' });
+      }, 4000);
+      return;
+    }
+    if (rawCsvText === null) return;
     const bundle = buildVtdBundle(rawCsvText, { lines, vlines, rects, trendLines, channels, arrows, brushes, texts, closedTrades, cursorTime });
 
     if (rawFileHandle !== null && rawFileIsBundle) {
