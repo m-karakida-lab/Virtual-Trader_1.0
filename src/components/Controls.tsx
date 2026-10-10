@@ -262,6 +262,8 @@ export function Controls() {
   const advance       = useTraderStore(s => s.advance);
   const jumpToTime    = useTraderStore(s => s.jumpToTime);
   const addVLineQuiet = useTraderStore(s => s.addVLineQuiet);
+  const hideHigherTf  = useTraderStore(s => s.hideHigherTf);
+  const setHideHigherTf = useTraderStore(s => s.setHideHigherTf);
   const fitToScreen   = useTraderStore(s => s.fitToScreen);
   const scrollToLatest = useTraderStore(s => s.scrollToLatest);
   const closePosition = useTraderStore(s => s.closePosition);
@@ -633,6 +635,26 @@ export function Controls() {
                     （左のアイコンで再度クリックすると解除）
                   </span>
                 )}
+              </SettingsSection>
+
+              <SettingsSection icon="🙈" title="上位の時間足で非表示">
+                <span style={{ color: '#555', fontSize: '12px' }}>
+                  チェックした種類は、描いた時間足の2つ上の時間足から非表示にします（旧データの図形は対象外）
+                </span>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px 16px' }}>
+                  {([
+                    ['rect', '四角形'], ['trend', 'トレンドライン'], ['channel', '平行チャネル'], ['arrow', '矢印'], ['brush', 'ブラシ'],
+                  ] as const).map(([kind, label]) => (
+                    <label key={kind} style={{ display: 'flex', alignItems: 'center', gap: '6px', color: '#aaa', fontSize: '14px', cursor: 'pointer' }}>
+                      <input
+                        type="checkbox"
+                        checked={hideHigherTf[kind]}
+                        onChange={e => setHideHigherTf(kind, e.target.checked)}
+                        style={{ accentColor: '#42a5f5', cursor: 'pointer' }}
+                      />{label}
+                    </label>
+                  ))}
+                </div>
               </SettingsSection>
 
               <SettingsSection icon="🪲" title="ログ">

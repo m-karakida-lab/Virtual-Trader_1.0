@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import type { Candle, Position, ClosedTrade, PendingOrder, OrderType, Side, TimeframeSec, ChartLayout, DrawnLine, DrawnVLine, DrawnRect, DrawnTrendLine, DrawnChannel, DrawnArrow, DrawnBrush, DrawnText, LineDash, LineWidth, LineSelection, MagnetMode, TextFontSize, TextBorderStyle } from '../types';
-import { LINE_COLORS, TIMEFRAMES, DEFAULT_BRUSH_SMOOTHING, HIDABLE_TIMEFRAMES, timeframeHideKey, isHiddenTimeframesVisibleAt } from '../types';
+import { LINE_COLORS, TIMEFRAMES, DEFAULT_BRUSH_SMOOTHING, HIDABLE_TIMEFRAMES, HIGHER_TF_HIDE_KINDS, timeframeHideKey, isHiddenTimeframesVisibleAt } from '../types';
+import type { HigherTfHideKind } from '../types';
 import { initDuckDB, loadCSVFiles, queryCandles } from '../lib/duckdb';
 import { detectQuoteCurrency, detectPairSymbol } from '../lib/currency';
 import { splitVtdBundle, buildVtdBundle, buildVtdBlob } from '../lib/vtd';
@@ -117,6 +118,30 @@ function saveMagnetStrength(strength: Exclude<MagnetMode, 'off'>): void {
   } catch {
     // localStorage が使えない場合は無視
   }
+}
+
+// 「上位の時間足で非表示」（描いた時間足の2つ上から。四角形・トレンドライン・平行チャネル・矢印・ブラシ
+// を種類ごとに設定）。デフォルトは全部OFF（従来どおり全時間足で表示）
+const HIDE_HIGHER_TF_STORAGE_KEY = 'vt:hideHigherTf';
+
+function loadSavedHideHigherTf(): Record<HigherTfHideKind, boolean> {
+  const out = Object.fromEntries(HIGHER_TF_HIDE_KINDS.map(k => [k, false])) as Record<HigherTfHideKind, boolean>;
+  try {
+    const parsed = JSON.parse(localStorage.getItem(HIDE_HIGHER_TF_STORAGE_KEY) ?? '{}');
+    for (const k of HIGHER_TF_HIDE_KINDS) out[k] = parsed[k] === true;
+  } catch {
+    // 無ければ全部OFF
+  }
+  return out;
+}
+
+// 描画した時に記録する「今描いているパネルの時間足」。1画面はメイン、3/4画面は直近にマウスを
+// 押したパネル（activePanelSlot）の時間足
+function currentDrawTimeframe(get: () => TraderState): TimeframeSec {
+  const s = get();
+  if (s.chartLayout === '3') return s.quad3Timeframes[s.activePanelSlot] ?? s.timeframeSec;
+  if (s.chartLayout === '4') return s.quad4Timeframes[s.activePanelSlot] ?? s.timeframeSec;
+  return s.timeframeSec;
 }
 
 // 水平線の右端価格ラベル・垂直線の上端日付ラベルの表示ON/OFF。線ごとではなく全体設定
@@ -549,6 +574,8 @@ interface TraderState {
   setOrderPanelOpen: (open: boolean) => void;
   setChartMargins: (right: number, bottom: number) => void;
   setChartLayout: (layout: ChartLayout) => void;
+  hideHigherTf: Record<HigherTfHideKind, boolean>; // 種類ごとの「描いた時間足の2つ上から非表示」
+  setHideHigherTf: (kind: HigherTfHideKind, on: boolean) => void;
   toggleQuad3Pattern: () => void;
   setQuadTimeframe: (slot: number, sec: TimeframeSec) => void;
   promoteSlotToMain: (slot: number, preloadedCandles?: Candle[]) => void;
@@ -720,6 +747,7 @@ export const useTraderStore = create<TraderState>((set, get) => ({
   centerSignal: 0,
   centerTarget: 0,
   chartLayout: initialQuadState.chartLayout,
+  hideHigherTf: loadSavedHideHigherTf(),
   preMultiLayout: initialQuadState.preMultiLayout,
   quad4Timeframes: initialQuadState.quad4.timeframes,
   quad4MainSlot: initialQuadState.quad4.mainSlot,
@@ -1393,7 +1421,7 @@ export const useTraderStore = create<TraderState>((set, get) => ({
     pushDrawHistory(get, set);
     const { rects, nextRectId, rectDraft, continuousDrawing } = get();
     set({
-      rects: [...rects, { id: nextRectId, time1, price1, time2, price2, ...rectDraft }],
+      rects: [...rects, { id: nextRectId, time1, price1, time2, price2, drawnOnTimeframe: currentDrawTimeframe(get), ...rectDraft }],
       nextRectId: nextRectId + 1,
       isDrawingRect: continuousDrawing,
     });
@@ -1431,7 +1459,7 @@ export const useTraderStore = create<TraderState>((set, get) => ({
     pushDrawHistory(get, set);
     const { trendLines, nextTrendLineId, trendLineDraft, continuousDrawing } = get();
     set({
-      trendLines: [...trendLines, { id: nextTrendLineId, time1, price1, time2, price2, ...trendLineDraft }],
+      trendLines: [...trendLines, { id: nextTrendLineId, time1, price1, time2, price2, drawnOnTimeframe: currentDrawTimeframe(get), ...trendLineDraft }],
       nextTrendLineId: nextTrendLineId + 1,
       isDrawingTrendLine: continuousDrawing,
     });
@@ -1469,7 +1497,7 @@ export const useTraderStore = create<TraderState>((set, get) => ({
     pushDrawHistory(get, set);
     const { channels, nextChannelId, channelDraft, continuousDrawing } = get();
     set({
-      channels: [...channels, { id: nextChannelId, time1, price1, time2, price2, offset, ...channelDraft }],
+      channels: [...channels, { id: nextChannelId, time1, price1, time2, price2, offset, drawnOnTimeframe: currentDrawTimeframe(get), ...channelDraft }],
       nextChannelId: nextChannelId + 1,
       isDrawingChannel: continuousDrawing,
     });
@@ -1507,7 +1535,7 @@ export const useTraderStore = create<TraderState>((set, get) => ({
     pushDrawHistory(get, set);
     const { arrows, nextArrowId, arrowDraft, continuousDrawing } = get();
     set({
-      arrows: [...arrows, { id: nextArrowId, time1, price1, time2, price2, ...arrowDraft }],
+      arrows: [...arrows, { id: nextArrowId, time1, price1, time2, price2, drawnOnTimeframe: currentDrawTimeframe(get), ...arrowDraft }],
       nextArrowId: nextArrowId + 1,
       isDrawingArrow: continuousDrawing,
     });
@@ -1545,7 +1573,7 @@ export const useTraderStore = create<TraderState>((set, get) => ({
     pushDrawHistory(get, set);
     const { brushes, nextBrushId, brushDraft, continuousDrawing } = get();
     set({
-      brushes: [...brushes, { id: nextBrushId, points, ...brushDraft, ...(opts?.shape ? { shape: opts.shape } : {}) }],
+      brushes: [...brushes, { id: nextBrushId, points, drawnOnTimeframe: currentDrawTimeframe(get), ...brushDraft, ...(opts?.shape ? { shape: opts.shape } : {}) }],
       nextBrushId: nextBrushId + 1,
       isDrawingBrush: continuousDrawing,
     });
@@ -1755,6 +1783,12 @@ export const useTraderStore = create<TraderState>((set, get) => ({
   setScrollToTradeId: (tradeId) => set({ scrollToTradeId: tradeId }),
   setOrderPanelOpen: (open) => set({ orderPanelOpen: open }),
   setChartMargins: (right: number, bottom: number) => set({ chartRightMargin: right, chartBottomMargin: bottom }),
+  setHideHigherTf: (kind, on) => {
+    const next = { ...get().hideHigherTf, [kind]: on };
+    set({ hideHigherTf: next });
+    try { localStorage.setItem(HIDE_HIGHER_TF_STORAGE_KEY, JSON.stringify(next)); } catch { /* 無視 */ }
+  },
+
   setChartLayout: (layout: ChartLayout) => {
     const before = get();
     const currentActive = before.chartLayout === '1' ? before.preMultiLayout : before.chartLayout;

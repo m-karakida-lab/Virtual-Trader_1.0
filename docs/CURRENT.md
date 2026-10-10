@@ -37,6 +37,7 @@
 ### 描画
 - ツール: 水平線・垂直線・ものさし・四角形・トレンドライン・平行チャネル・矢印・ブラシ・テキスト（`DrawToolbar.tsx`）。配置後は自動解除し選択状態へ。鍵アイコン（`continuousDrawing`）で連続配置
 - パレット（`paletteMode`）: 選択中の図形の色（`LINE_COLORS`8色）・線種・太さ・表示時間足（`hiddenTimeframes`、1H/4H/1D/1W/MN個別、1H OFFで5m/15mも非表示）を変更。変更値は次回配置の既定にもなり、種類ごと（水平線=垂直線は共有、他は個別）に`vt:drawDrafts`へ記憶して次回起動に引き継ぐ
+- 「上位の時間足で非表示」（⚙設定、`hideHigherTf`・`vt:hideHigherTf`、既定は全OFF）: 四角形・トレンドライン・平行チャネル・矢印・ブラシを種類ごとに、描いた時間足（`drawnOnTimeframe`、描画時のパネルの時間足）の2つ上の時間足から非表示にする。判定は`isTwoOrMoreAbove`（TIMEFRAMES順）、`getVisibleDrawings`で個別の`hiddenTimeframes`と同じ入口で除外。旧データ（記録なし）は対象外
 - マグネット（`magnetMode`、毎起動ON、強さのみ`vt:magnetStrength`）: 水平線配置/移動、四角形・2点図形の描画/リサイズに効く
 - 水平線/垂直線ラベルのON/OFFは全線一括（`vt:lineLabels`）
 - 四角形は枠線でのみ選択（内側クリックは無反応）、4隅/4辺でリサイズ。2点図形は端点リサイズ・本体移動

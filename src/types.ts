@@ -86,6 +86,19 @@ export function isHiddenTimeframesVisibleAt(obj: { hiddenTimeframes?: TimeframeS
   return !hidden.includes(timeframeHideKey(timeframeSec));
 }
 
+// 「上位の時間足で非表示」の設定対象の描画種類
+export const HIGHER_TF_HIDE_KINDS = ['rect', 'trend', 'channel', 'arrow', 'brush'] as const;
+export type HigherTfHideKind = typeof HIGHER_TF_HIDE_KINDS[number];
+
+// 描いた時間足（drawnOnTimeframe）より2つ以上上の時間足のパネルか（TIMEFRAMESの並びで数える）。
+// 描いた時間足が不明（旧データ）の図形は対象外（常にfalse）
+export function isTwoOrMoreAbove(obj: { drawnOnTimeframe?: TimeframeSec }, timeframeSec: TimeframeSec): boolean {
+  if (obj.drawnOnTimeframe === undefined) return false;
+  const from = TIMEFRAMES.findIndex(t => t.sec === obj.drawnOnTimeframe);
+  const now = TIMEFRAMES.findIndex(t => t.sec === timeframeSec);
+  return from >= 0 && now >= from + 2;
+}
+
 // チャート画面のレイアウト: 1画面 / 3画面（左1枠+右2枠） / 4画面（2x2）
 export type ChartLayout = '1' | '3' | '4';
 
@@ -138,6 +151,7 @@ export interface DrawnRect {
   width: LineWidth;
   // 水平線のhiddenTimeframesと同じ仕様（DrawnLine参照）
   hiddenTimeframes?: TimeframeSec[];
+  drawnOnTimeframe?: TimeframeSec; // 描いた時の時間足（上位時間足で非表示の設定用。旧データには無い）
 }
 
 // ── トレンドライン ───────────────────────────────────────────────────────
@@ -152,6 +166,7 @@ export interface DrawnTrendLine {
   width: LineWidth;
   // 水平線のhiddenTimeframesと同じ仕様（DrawnLine参照）
   hiddenTimeframes?: TimeframeSec[];
+  drawnOnTimeframe?: TimeframeSec; // 描いた時の時間足（上位時間足で非表示の設定用。旧データには無い）
 }
 
 // ── 平行チャネル ─────────────────────────────────────────────────────────
@@ -170,6 +185,7 @@ export interface DrawnChannel {
   width: LineWidth;
   // 水平線のhiddenTimeframesと同じ仕様（DrawnLine参照）
   hiddenTimeframes?: TimeframeSec[];
+  drawnOnTimeframe?: TimeframeSec; // 描いた時の時間足（上位時間足で非表示の設定用。旧データには無い）
 }
 
 // ── 矢印 ─────────────────────────────────────────────────────────────────
@@ -185,6 +201,7 @@ export interface DrawnArrow {
   width: LineWidth;
   // 水平線のhiddenTimeframesと同じ仕様（DrawnLine参照）
   hiddenTimeframes?: TimeframeSec[];
+  drawnOnTimeframe?: TimeframeSec; // 描いた時の時間足（上位時間足で非表示の設定用。旧データには無い）
 }
 
 // ── ブラシ（フリーハンド） ───────────────────────────────────────────────
@@ -212,6 +229,7 @@ export interface DrawnBrush {
   shape?: 'triangle' | 'circle';
   // 水平線のhiddenTimeframesと同じ仕様（DrawnLine参照）
   hiddenTimeframes?: TimeframeSec[];
+  drawnOnTimeframe?: TimeframeSec; // 描いた時の時間足（上位時間足で非表示の設定用。旧データには無い）
 }
 
 // ── テキストボックス ─────────────────────────────────────────────────────

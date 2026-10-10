@@ -5,8 +5,8 @@ import {
   type Time, type Logical, type UTCTimestamp, type CandlestickData, type IPriceLine,
 } from 'lightweight-charts';
 import { useTraderStore } from '../store/useTraderStore';
-import type { Candle, TimeframeSec } from '../types';
-import { TIMEFRAMES, HIDABLE_TIMEFRAMES, isHiddenTimeframesVisibleAt } from '../types';
+import type { Candle, TimeframeSec, HigherTfHideKind } from '../types';
+import { TIMEFRAMES, HIDABLE_TIMEFRAMES, isHiddenTimeframesVisibleAt, isTwoOrMoreAbove } from '../types';
 import { inferPipSize, pricePrecision } from '../lib/pips';
 import { CHART_FONT_FAMILY, CHART_AXIS_TEXT_COLOR, CHART_AXIS_FONT_SIZE, DASH_TO_STYLE } from '../lib/chartTheme';
 import { ChartHeader, type RestrictOption } from './ChartHeader';
@@ -688,14 +688,15 @@ export function CandleChart({
     // クリックに反応したりハンドルだけ残ったりする）。
     // syncVLines等から即時に呼ばれるため、それらより前に宣言すること（TDZ）
     const getVisibleDrawings = () => {
-      const { lines, vlines, rects, trendLines, channels, arrows, brushes, texts } = useTraderStore.getState();
+      const { lines, vlines, rects, trendLines, channels, arrows, brushes, texts, hideHigherTf } = useTraderStore.getState();
       const tf = timeframeSecRef.current;
-      const visible = <T extends { hiddenTimeframes?: TimeframeSec[] }>(arr: T[]): T[] =>
-        arr.filter(o => isHiddenTimeframesVisibleAt(o, tf));
+      // 種類ごとの設定「描いた時間足の2つ上から非表示」も、個別のhiddenTimeframesと同じ入口で除く
+      const visible = <T extends { hiddenTimeframes?: TimeframeSec[]; drawnOnTimeframe?: TimeframeSec }>(arr: T[], kind?: HigherTfHideKind): T[] =>
+        arr.filter(o => isHiddenTimeframesVisibleAt(o, tf) && !(kind && hideHigherTf[kind] && isTwoOrMoreAbove(o, tf)));
       return {
-        lines: visible(lines), vlines: visible(vlines), rects: visible(rects),
-        trendLines: visible(trendLines), channels: visible(channels),
-        arrows: visible(arrows), brushes: visible(brushes), texts: visible(texts),
+        lines: visible(lines), vlines: visible(vlines), rects: visible(rects, 'rect'),
+        trendLines: visible(trendLines, 'trend'), channels: visible(channels, 'channel'),
+        arrows: visible(arrows, 'arrow'), brushes: visible(brushes, 'brush'), texts: visible(texts),
       };
     };
 
@@ -1660,6 +1661,9 @@ export function CandleChart({
     syncSessionsRef.current();
     syncTradeMarkersRef.current();
   };
+  // 設定「上位の時間足で非表示」が切り替わったら、全オーバーレイを描き直す
+  const hideHigherTf = useTraderStore(s => s.hideHigherTf);
+  useEffect(() => { syncAllOverlays(); }, [hideHigherTf]); // eslint-disable-line react-hooks/exhaustive-deps
   const viewRangeRefs = {
     chartRef, displayCandlesRef, effectiveCursorRef, isMainRef, nonMainCandlesRef,
     followAnchorRef, applyLatestViewRef, syncAllOverlays,
