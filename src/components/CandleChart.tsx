@@ -1051,8 +1051,9 @@ export function CandleChart({
       setDragPreview: p => { vlineDragPreviewX = p; }, drawVLineCanvas,
     });
     const twoPointCommon = { chart, container, seriesRef, displayCandlesRef, magnetSnap, pixelToTime, timeToX };
+    // トレンドラインはShiftで水平に拘束できる（平行チャネルの基準線と同じ。新規描画・端点ドラッグとも）
     const trendTool = createTwoPointTool({
-      ...twoPointCommon, selectionKind: 'trend',
+      ...twoPointCommon, selectionKind: 'trend', shiftConstrains: 'horizontal',
       list: () => useTraderStore.getState().trendLines,
       add: (t1, p1, t2, p2) => useTraderStore.getState().addTrendLine(t1, p1, t2, p2),
       update: (id, patch) => useTraderStore.getState().updateTrendLine(id, patch),
