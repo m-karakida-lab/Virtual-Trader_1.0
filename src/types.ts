@@ -202,6 +202,9 @@ export interface DrawnArrow {
   // 水平線のhiddenTimeframesと同じ仕様（DrawnLine参照）
   hiddenTimeframes?: TimeframeSec[];
   drawnOnTimeframe?: TimeframeSec; // 描いた時の時間足（上位時間足で非表示の設定用。旧データには無い）
+  // 矢先（time2/price2）から矢尻までの画面上のずれ（px）。描いた時のパネルで決まり、どの時間足でも
+  // 同じ長さ・向きで描く（time1/price1は描画時に矢先とこのずれから求め直す）。旧データには無く、その場合は従来どおり時刻・価格で結ぶ
+  dx?: number; dy?: number;
 }
 
 // ── ブラシ（フリーハンド） ───────────────────────────────────────────────

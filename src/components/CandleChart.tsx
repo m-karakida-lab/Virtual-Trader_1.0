@@ -332,7 +332,7 @@ export function CandleChart({
 
   // 右クリックメニュー（ブラウザ標準の代わりに出す独自メニュー）。nullなら非表示。
   // clientX/Yはメニューの表示位置、timeはクリックした位置の時刻
-  const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number; time: number } | null>(null);
+  const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number; time: number; onArrow: boolean } | null>(null);
   const ctxMenuElRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!ctxMenu) return;
@@ -689,6 +689,10 @@ export function CandleChart({
     // になる（個別にisHiddenTimeframesVisibleAtを呼ぶと、1箇所の入れ忘れで非表示の図形が
     // クリックに反応したりハンドルだけ残ったりする）。
     // syncVLines等から即時に呼ばれるため、それらより前に宣言すること（TDZ）
+    // 矢印を、このパネルの縮尺で「矢先から固定のpxずれた位置」に矢尻を置いた値へ直す（dx/dyを持つ矢印のみ。
+    // 時間足が違っても同じ長さ・向きで描くため）。pixelToContinuousTimeより後で実体を代入する
+    let derivePxArrow = <T extends { time1: number; price1: number; time2: number; price2: number; dx?: number; dy?: number }>(ar: T): T => ar;
+
     const getVisibleDrawings = () => {
       const { lines, vlines, rects, trendLines, channels, arrows, brushes, texts, hideHigherTf } = useTraderStore.getState();
       const tf = timeframeSecRef.current;
@@ -698,7 +702,7 @@ export function CandleChart({
       return {
         lines: visible(lines), vlines: visible(vlines), rects: visible(rects, 'rect'),
         trendLines: visible(trendLines, 'trend'), channels: visible(channels, 'channel'),
-        arrows: visible(arrows, 'arrow'), brushes: visible(brushes, 'brush'), texts: visible(texts),
+        arrows: visible(arrows, 'arrow').map(derivePxArrow), brushes: visible(brushes, 'brush'), texts: visible(texts),
       };
     };
 
@@ -1034,6 +1038,15 @@ export function CandleChart({
       findBrushVertexNear, findBrushCircleCornerNear, findBrushNear, findTextNear,
     } = createHitTests({ chartRef, seriesRef, textElsRef, getVisibleDrawings, timeToX, timeToXSnapped });
     const { pixelToTime, pixelToContinuousTime, magnetSnap } = createCoordinateHelpers({ chartRef, seriesRef, displayCandlesRef, effectiveCursorRef, isMainRef, nonMainCandlesRef, timeframeSecRef, timeToX });
+    derivePxArrow = ar => {
+      if (ar.dx === undefined || ar.dy === undefined || !seriesRef.current) return ar;
+      const tipX = timeToX(ar.time2);
+      const tipY = seriesRef.current.priceToCoordinate(ar.price2);
+      if (tipX === null || tipY === null) return ar;
+      const t1 = pixelToContinuousTime(tipX + ar.dx);
+      const p1 = seriesRef.current.coordinateToPrice(tipY + ar.dy);
+      return t1 === null || p1 === null ? ar : { ...ar, time1: t1, price1: p1 };
+    };
 
     // 価格ラインのドラッグ中にチャート側のライン（createPriceLine）を直接動かすためのマップ
     const priceLineMapFor = (kind: DragTarget['kind']): Map<number, IPriceLine> => {
@@ -1067,9 +1080,25 @@ export function CandleChart({
     // 矢印はShiftで水平/垂直に強制できる（新規描画・端点ドラッグとも）
     const arrowTool = createTwoPointTool({
       ...twoPointCommon, selectionKind: 'arrow', shiftConstrains: true,
-      list: () => useTraderStore.getState().arrows,
-      add: (t1, p1, t2, p2) => useTraderStore.getState().addArrow(t1, p1, t2, p2),
-      update: (id, patch) => useTraderStore.getState().updateArrow(id, patch),
+      list: () => useTraderStore.getState().arrows.map(derivePxArrow),
+      // 描いた時の画面上のずれ（px）も記録する（他の時間足でも同じ長さ・向きで描くため）
+      add: (t1, p1, t2, p2) => {
+        const x1 = timeToX(t1), x2 = timeToX(t2);
+        const y1 = seriesRef.current?.priceToCoordinate(p1) ?? null, y2 = seriesRef.current?.priceToCoordinate(p2) ?? null;
+        const vec = x1 !== null && x2 !== null && y1 !== null && y2 !== null ? { dx: x1 - x2, dy: y1 - y2 } : undefined;
+        useTraderStore.getState().addArrow(t1, p1, t2, p2, vec);
+      },
+      // 端点・本体の編集は、このパネルでの矢尻の位置（導出値）に変更を重ねてからpxのずれに直して保存する
+      update: (id, patch) => {
+        const st = useTraderStore.getState();
+        const ar = st.arrows.find(a => a.id === id);
+        if (!ar) return;
+        const m = { ...derivePxArrow(ar), ...patch };
+        const x1 = timeToX(m.time1), x2 = timeToX(m.time2);
+        const y1 = seriesRef.current?.priceToCoordinate(m.price1) ?? null, y2 = seriesRef.current?.priceToCoordinate(m.price2) ?? null;
+        if (x1 === null || x2 === null || y1 === null || y2 === null) { st.updateArrow(id, patch); return; }
+        st.updateArrow(id, { time1: m.time1, price1: m.price1, time2: m.time2, price2: m.price2, dx: x1 - x2, dy: y1 - y2 });
+      },
       findEndpoint: (x, y) => { const h = findArrowEndpointNear(x, y); return h && { id: h.arrowId, timeField: h.timeField, priceField: h.priceField }; },
       findBody: findArrowNear,
       setDragPreview: p => { arrowDragPreview = p; }, setNewDraft: d => { newArrowDraft = d; }, sync: syncArrows,
@@ -1316,10 +1345,13 @@ export function CandleChart({
       // 価格軸・日付軸の上では何もしない（標準のメニューのまま）
       const ts = chart.timeScale();
       if (x >= ts.width() || y >= rect.height - ts.height()) return;
-      const time = pixelToTime(x);
+      // 矢印の上なら、矢印が指し示す足（矢先の時刻）へ。垂直線は引かない
+      const arrowId = findArrowNear(x, y);
+      const arrow = arrowId === null ? undefined : getVisibleDrawings().arrows.find(a => a.id === arrowId);
+      const time = arrow ? arrow.time2 : pixelToTime(x);
       if (time === null) return;
       e.preventDefault();
-      setCtxMenu({ x: e.clientX, y: e.clientY, time });
+      setCtxMenu({ x: e.clientX, y: e.clientY, time, onArrow: arrow !== undefined });
     };
 
     container.addEventListener('mousedown', onMouseDown);
@@ -1947,9 +1979,9 @@ export function CandleChart({
         >
           <div
             onClick={() => {
-              // その場所に垂直線を引いてから、その時刻へジャンプ同期する
+              // その場所に垂直線を引いてから、その時刻へジャンプ同期する（矢印の上では垂直線は引かない）
               const st = useTraderStore.getState();
-              st.addVLine(ctxMenu.time);
+              if (!ctxMenu.onArrow) st.addVLine(ctxMenu.time);
               st.jumpSyncTo(mySourceId, ctxMenu.time);
               setCtxMenu(null);
             }}

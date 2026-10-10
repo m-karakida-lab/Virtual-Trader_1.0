@@ -91,12 +91,15 @@ export function createCoordinateHelpers(deps: CoordinateDeps) {
     if (future !== null) return future;
     const visible = displayCandlesRef.current;
     if (visible.length === 0) return null;
+    // メインのdisplayCandlesは未開示の未来足も含むので、補間の範囲は開示済みの最後の足まで
+    const lastIdx = Math.min(visible.length - 1, effectiveCursorRef.current);
+    if (lastIdx < 0) return null;
     const firstX = ts.timeToCoordinate(visible[0].time as Time);
-    const lastX = ts.timeToCoordinate(visible[visible.length - 1].time as Time);
+    const lastX = ts.timeToCoordinate(visible[lastIdx].time as Time);
     if (firstX === null || lastX === null) return pixelToTime(x);
     if (x <= firstX) return visible[0].time;
-    if (x >= lastX) return visible[visible.length - 1].time;
-    let lo = 0, hi = visible.length - 1;
+    if (x >= lastX) return visible[lastIdx].time;
+    let lo = 0, hi = lastIdx;
     while (hi - lo > 1) {
       const mid = (lo + hi) >> 1;
       const midX = ts.timeToCoordinate(visible[mid].time as Time);

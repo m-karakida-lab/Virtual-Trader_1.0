@@ -534,7 +534,7 @@ interface TraderState {
   duplicateChannel: (id: number, time1: number, price1: number, time2: number, price2: number) => void;
   toggleDrawChannel: () => void;
   setChannelDraft: (patch: Partial<{ color: string; dash: LineDash; width: LineWidth }>) => void;
-  addArrow: (time1: number, price1: number, time2: number, price2: number) => void;
+  addArrow: (time1: number, price1: number, time2: number, price2: number, vec?: { dx: number; dy: number }) => void;
   updateArrow: (id: number, patch: Partial<Omit<DrawnArrow, 'id'>>) => void;
   removeArrow: (id: number) => void;
   duplicateArrow: (id: number, time1: number, price1: number, time2: number, price2: number) => void;
@@ -1540,11 +1540,11 @@ export const useTraderStore = create<TraderState>((set, get) => ({
   }),
   setChannelDraft: patch => { set(s => ({ channelDraft: { ...s.channelDraft, ...patch } })); saveDrawDrafts(pickDrawDrafts(get())); },
 
-  addArrow: (time1: number, price1: number, time2: number, price2: number) => {
+  addArrow: (time1: number, price1: number, time2: number, price2: number, vec?: { dx: number; dy: number }) => {
     pushDrawHistory(get, set);
     const { arrows, nextArrowId, arrowDraft, continuousDrawing } = get();
     set({
-      arrows: [...arrows, { id: nextArrowId, time1, price1, time2, price2, drawnOnTimeframe: currentDrawTimeframe(get), ...arrowDraft }],
+      arrows: [...arrows, { id: nextArrowId, time1, price1, time2, price2, ...(vec ?? {}), drawnOnTimeframe: currentDrawTimeframe(get), ...arrowDraft }],
       nextArrowId: nextArrowId + 1,
       isDrawingArrow: continuousDrawing,
     });
