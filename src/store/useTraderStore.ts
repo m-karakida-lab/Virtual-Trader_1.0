@@ -474,6 +474,8 @@ interface TraderState {
   toggleDrawLine: () => void;
   setLineDraft: (patch: Partial<{ color: string; dash: LineDash; width: LineWidth }>) => void;
   addVLine: (time: number) => void;
+  // 日付移動の着地点など、描画ツールを使わずに垂直線を足す。選択・描画モードには触れず、同じ時刻の垂直線が既にあれば足さない
+  addVLineQuiet: (time: number) => void;
   updateVLine: (id: number, patch: Partial<Omit<DrawnVLine, 'id'>>) => void;
   removeVLine: (id: number) => void;
   duplicateVLine: (id: number, newTime: number) => void;
@@ -1342,6 +1344,12 @@ export const useTraderStore = create<TraderState>((set, get) => ({
       isDrawingVLine: continuousDrawing,
     });
     get().selectLine({ kind: 'v', id: nextVLineId });
+  },
+  addVLineQuiet: (time: number) => {
+    if (get().vlines.some(v => v.time === time)) return;
+    pushDrawHistory(get, set);
+    const { vlines, nextVLineId, lineDraft } = get();
+    set({ vlines: [...vlines, { id: nextVLineId, time, ...lineDraft }], nextVLineId: nextVLineId + 1 });
   },
   updateVLine: (id: number, patch: Partial<Omit<DrawnVLine, 'id'>>) => {
     pushDrawHistory(get, set);

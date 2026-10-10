@@ -261,6 +261,7 @@ function ErrorLogSection() {
 export function Controls() {
   const advance       = useTraderStore(s => s.advance);
   const jumpToTime    = useTraderStore(s => s.jumpToTime);
+  const addVLineQuiet = useTraderStore(s => s.addVLineQuiet);
   const fitToScreen   = useTraderStore(s => s.fitToScreen);
   const scrollToLatest = useTraderStore(s => s.scrollToLatest);
   const closePosition = useTraderStore(s => s.closePosition);
@@ -338,6 +339,7 @@ export function Controls() {
   const handleJump = () => {
     if (jumpSec === null) return;
     jumpToTime(jumpSec);
+    addVLineQuiet(jumpSec); // 着地点の目印
     resetJumpFields();
     setDateMenuOpen(false);
   };
@@ -346,6 +348,7 @@ export function Controls() {
   const handleRewind = () => {
     if (jumpSec === null) return;
     jumpToTime(jumpSec, { rewind: true });
+    addVLineQuiet(jumpSec);
     resetJumpFields();
     setDateMenuOpen(false);
   };
