@@ -106,7 +106,7 @@ DuckDB: `candles_1m`（ts BIGINT, open/high/low/close DOUBLE, volume BIGINT）�
 - `lib/tradeFormat.ts` — `fmtDuration`（保有期間の表示）/`tradePips`（符号付き獲得pips）。取引履歴とメモ窓ヘッダーで共用
 - `lib/crosshairSync.ts` — `priceAtTime`（範囲外null、戻り値`time`は自パネルの足の時刻）
 - `lib/tradeStats.ts`（`computeTradeStats`・`plannedRR`）、`tradeExcursion.ts`、`aiExport.ts`、`screenshot.ts`（チャート領域の画像化。`EXCLUDED_IDS`で操作パネル除外）、`orderPanelPos.ts`（`vt:orderPanelPos`）
-- `lib/errorLog.ts` — 例外を`vt:errorLog`（直近20件）へ。`window.onerror`/`unhandledrejection`/ErrorBoundaryから記録
+- `lib/errorLog.ts` — 例外を`vt:errorLog`（直近20件）へ。`window.onerror`/`unhandledrejection`/ErrorBoundaryに加え、ストアで捕捉してバナー表示する失敗（読み込み・時間足の集計・保存）も`logError`で記録
 - `lib/errorLogFile.ts` — ログの実ファイル追記（Chrome/Edge、DB`virtual-trader-errorlog`、2MB超で後半のみ残す）。UIは「🪲 ログ」メニュー
 - `store/useTraderStore.ts` — 全状態＋アクション。チャート操作はシグナル（`fitSignal`/`centerSignal`/`scrollToLatestSignal`をincrement→effectが検知）。パレット同期は`syncPaletteStyleFrom`/`applyPaletteStyleTo`
 - `components/CandleChart.tsx` — lightweight-chartsラッパー（props`{slot, isMain, timeframeSec}`）。isMain=trueはグローバル`candles`/`cursor`、falseは`queryCandles`で自前集計（`nonMainCandles`→`nonMainVisible`、末尾に形成中足）。remountせずprops切替なので、初期化effect内は`isMainRef`/`slotRef`/`mySourceIdRef`を読む。初期化effectが`createSyncXxx`で描画モジュールを組み立て、プレビュー状態は`let`で持ちgetter/setterで渡す

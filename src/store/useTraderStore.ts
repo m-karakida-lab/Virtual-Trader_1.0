@@ -5,6 +5,7 @@ import { initDuckDB, loadCSVFiles, queryCandles } from '../lib/duckdb';
 import { detectQuoteCurrency, detectPairSymbol } from '../lib/currency';
 import { splitVtdBundle, buildVtdBundle, buildVtdBlob } from '../lib/vtd';
 import { writeToHandle } from '../lib/openHistory';
+import { logError } from '../lib/errorLog';
 import { findBucketIndexContaining, buildPartialCandle } from '../lib/partialCandle';
 import { processOrderRange } from '../lib/orderMatching';
 
@@ -818,6 +819,7 @@ export const useTraderStore = create<TraderState>((set, get) => ({
         if (get().loadingMsg.startsWith('✓')) set({ loadingMsg: '' });
       }, 5000);
     } catch (e) {
+      logError('loadFiles', e);
       set({ error: String(e), isLoading: false, loadingMsg: '' });
     }
   },
@@ -838,17 +840,22 @@ export const useTraderStore = create<TraderState>((set, get) => ({
     // （上書き先が無いので、手動・自動の上書き保存の対象にはならない）
     if (rawCsvText === null && rawCsvFiles !== null) {
       set({ loadingMsg: `${rawCsvFiles.length}件のCSVを結合して保存中...` });
-      const blob = await buildVtdBlob(rawCsvFiles, { lines, vlines, rects, trendLines, channels, arrows, brushes, texts, closedTrades, cursorTime });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `${rawCsvFiles[0].name.replace(/\.(csv|vtd)$/i, '')}_結合${rawCsvFiles.length}件.vtd`;
-      a.click();
-      URL.revokeObjectURL(url);
-      set({ loadingMsg: `✓ ${rawCsvFiles.length}件のCSVを結合して保存しました` });
-      setTimeout(() => {
-        if (get().loadingMsg.startsWith('✓')) set({ loadingMsg: '' });
-      }, 4000);
+      try {
+        const blob = await buildVtdBlob(rawCsvFiles, { lines, vlines, rects, trendLines, channels, arrows, brushes, texts, closedTrades, cursorTime });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `${rawCsvFiles[0].name.replace(/\.(csv|vtd)$/i, '')}_結合${rawCsvFiles.length}件.vtd`;
+        a.click();
+        URL.revokeObjectURL(url);
+        set({ loadingMsg: `✓ ${rawCsvFiles.length}件のCSVを結合して保存しました` });
+        setTimeout(() => {
+          if (get().loadingMsg.startsWith('✓')) set({ loadingMsg: '' });
+        }, 4000);
+      } catch (e) {
+        logError('saveChartFile:merge', e);
+        set({ error: `結合保存に失敗しました: ${String(e)}`, loadingMsg: '' });
+      }
       return;
     }
     if (rawCsvText === null) return;
@@ -865,6 +872,7 @@ export const useTraderStore = create<TraderState>((set, get) => ({
         }, 4000);
         return;
       } catch (e) {
+        logError('saveChartFile:overwrite', e);
         set({ error: `上書き保存に失敗したためダウンロードします: ${String(e)}` });
       }
     }
@@ -894,6 +902,7 @@ export const useTraderStore = create<TraderState>((set, get) => ({
       }, 4000);
     } catch (e) {
       // 自動保存の失敗はエラーバナーで気付ける程度に留め、armedは維持する（次回のtickで再試行）
+      logError('autoSaveTick', e);
       set({ error: `自動保存に失敗しました: ${String(e)}` });
     }
   },
@@ -982,6 +991,7 @@ export const useTraderStore = create<TraderState>((set, get) => ({
       const newCandles = await queryCandles(db, sec);
       applyNewCandles(newCandles);
     } catch (e) {
+      logError('setTimeframe', e);
       set({ error: String(e), isLoading: false, loadingMsg: '' });
     }
   },
