@@ -478,8 +478,10 @@ export function CandleChart({
       // マウス位置にそのまま追従し、何もない場所でも十字カーソルを出せる
       crosshair: {
         mode: CrosshairMode.Normal,
-        vertLine: { color: '#333' },
-        horzLine: { color: '#333' },
+        // 暗い背景でも位置を追いやすいよう、グリッド線（#1a1a1a）より明確に明るいグレーにする
+        // 点線は既定（LargeDashed）より細かいDashedにする
+        vertLine: { color: '#8a8a8a', style: LineStyle.Dashed },
+        horzLine: { color: '#8a8a8a', style: LineStyle.Dashed },
       },
       rightPriceScale: {
         borderColor: '#1e1e1e',
@@ -1661,6 +1663,11 @@ export function CandleChart({
     syncSessionsRef.current();
     syncTradeMarkersRef.current();
   };
+  // 十字カーソルのON/OFF（OFFは線もラベルも出さない＝矢印カーソルだけ）。初期化後に切り替えるのでeffectで反映する
+  const showCrosshair = useTraderStore(s => s.showCrosshair);
+  useEffect(() => {
+    chartRef.current?.applyOptions({ crosshair: { mode: showCrosshair ? CrosshairMode.Normal : CrosshairMode.Hidden } });
+  }, [showCrosshair]);
   // 設定「上位の時間足で非表示」が切り替わったら、全オーバーレイを描き直す
   const hideHigherTf = useTraderStore(s => s.hideHigherTf);
   useEffect(() => { syncAllOverlays(); }, [hideHigherTf]); // eslint-disable-line react-hooks/exhaustive-deps

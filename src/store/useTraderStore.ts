@@ -144,6 +144,12 @@ function currentDrawTimeframe(get: () => TraderState): TimeframeSec {
   return s.timeframeSec;
 }
 
+// マウスカーソルの十字線（とその価格・日付ラベル）の表示ON/OFF。OFFならチャート上は矢印カーソルだけ
+const SHOW_CROSSHAIR_STORAGE_KEY = 'vt:showCrosshair';
+function loadSavedShowCrosshair(): boolean {
+  try { return localStorage.getItem(SHOW_CROSSHAIR_STORAGE_KEY) !== 'false'; } catch { return true; }
+}
+
 // 水平線の右端価格ラベル・垂直線の上端日付ラベルの表示ON/OFF。線ごとではなく全体設定
 // （ヒアリング済み）。デフォルトはどちらも表示ON（従来の水平線の見た目のまま）
 const LINE_LABELS_STORAGE_KEY = 'vt:lineLabels';
@@ -419,6 +425,8 @@ interface TraderState {
   showCloud: boolean;
   showWeekLines: boolean;
   showSessions: boolean; // 東京/ロンドン/NYの取引時間帯を背景帯で表示するインジケータ
+  showCrosshair: boolean; // マウスカーソルの十字線の表示（OFFなら矢印のみ。`vt:showCrosshair`に記憶）
+  toggleCrosshair: () => void;
   overlaysHidden: boolean; // インジケータ・描画物（線/図形等）を一括で非表示にするトグル。データは消さない
   showHistoryPanel: boolean; // 取引履歴・損益グラフのパネル表示
   memoTradeId: number | null; // トレード日誌メモのポップアップ窓で開いている取引（閉じていればnull、永続化しない）
@@ -732,6 +740,7 @@ export const useTraderStore = create<TraderState>((set, get) => ({
   showBB: true,
   showCloud: true,
   overlaysHidden: false,
+  showCrosshair: loadSavedShowCrosshair(),
   showWeekLines: true,
   showSessions: true,
   showHistoryPanel: false,
@@ -1750,6 +1759,11 @@ export const useTraderStore = create<TraderState>((set, get) => ({
   toggleBB: () => set(s => ({ showBB: !s.showBB })),
   toggleCloud: () => set(s => ({ showCloud: !s.showCloud })),
   toggleOverlaysHidden: () => set(s => ({ overlaysHidden: !s.overlaysHidden })),
+  toggleCrosshair: () => {
+    const next = !get().showCrosshair;
+    set({ showCrosshair: next });
+    try { localStorage.setItem(SHOW_CROSSHAIR_STORAGE_KEY, String(next)); } catch { /* 無視 */ }
+  },
   toggleWeekLines: () => set(s => ({ showWeekLines: !s.showWeekLines })),
   toggleSessions: () => set(s => ({ showSessions: !s.showSessions })),
   // 「チャート全表示」: 一時的なプレビューではなく、読み込んだデータの最後まで実際に
