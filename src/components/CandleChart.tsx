@@ -45,6 +45,7 @@ import { createMeasureTool } from './chart/measureTool';
 import { createVLineTool } from './chart/vlineTool';
 import { usePriceLines } from './chart/usePriceLines';
 import { candleIndexAt } from './chart/candleIndex';
+import { fixedPriceRanges, publishSyncPrice, subscribeSyncPrice } from './chart/syncScroll';
 import { publishSyncScroll, subscribeSyncScroll } from './chart/syncScroll';
 import {
   useIndicatorSeries, EMA_COLOR, SMA_COLOR, BB_BASIS_COLOR, BB_SILVER, CLOUD_A_COLOR, CLOUD_B_COLOR,
@@ -567,6 +568,11 @@ export function CandleChart({
       borderDownColor: '#ef5350',
       wickUpColor: '#26a69a',
       wickDownColor: '#ef5350',
+      autoscaleInfoProvider: original => {
+        const fixed = fixedPriceRanges.get(chart);
+        if (!fixed) return original();
+        return { priceRange: { minValue: fixed.min, maxValue: fixed.max } };
+      },
     };
     const series = chart.addCandlestickSeries(seriesOptions);
 
@@ -1007,6 +1013,35 @@ export function CandleChart({
       publishSyncScroll(mySourceIdRef.current, cs[i].time as number);
     };
     chart.timeScale().subscribeVisibleLogicalRangeChange(onRangeForSync);
+    // 価格軸を手動で動かした時（autoScale解除中）だけ、中央の価格を配る
+    const publishPriceIfManual = () => {
+      if (applyingSync || !useTraderStore.getState().syncScroll) return;
+      if (chart.priceScale('right').options().autoScale) return;
+      const h = chart.paneSize().height;
+      const mid = series.coordinateToPrice(h / 2);
+      if (mid !== null) publishSyncPrice(mySourceIdRef.current, mid);
+    };
+    const onSyncMouseMovePrice = () => { if (syncMouseDown) publishPriceIfManual(); };
+    const onSyncWheelPrice = () => { window.setTimeout(publishPriceIfManual, 0); };
+    window.addEventListener('mousemove', onSyncMouseMovePrice);
+    container.addEventListener('wheel', onSyncWheelPrice, { passive: true });
+    const unsubSyncPrice = subscribeSyncPrice((fromId, price) => {
+      if (fromId === mySourceIdRef.current || !useTraderStore.getState().syncScroll) return;
+      const h = chart.paneSize().height;
+      const top = series.coordinateToPrice(0);
+      const bottom = series.coordinateToPrice(h);
+      if (top === null || bottom === null || h <= 0) return;
+      const span = top - bottom;
+      const { scaleMargins } = chart.priceScale('right').options();
+      const mt = scaleMargins?.top ?? 0.2, mb = scaleMargins?.bottom ?? 0.1;
+      // providerの範囲は余白を含まないので、見えている範囲から余白分を引いて渡す
+      const newBottom = price - span / 2;
+      const min = newBottom + mb * span;
+      fixedPriceRanges.set(chart, { min, max: min + span * (1 - mt - mb) });
+      applyingSync = true;
+      chart.priceScale('right').applyOptions({ autoScale: true });
+      applyingSync = false;
+    });
     const unsubSync = subscribeSyncScroll((fromId, time) => {
       if (fromId === mySourceIdRef.current || !useTraderStore.getState().syncScroll) return;
       const cs = displayCandlesRef.current;
@@ -1517,6 +1552,9 @@ export function CandleChart({
       container.removeEventListener('wheel', onSyncWheel);
       chart.timeScale().unsubscribeVisibleLogicalRangeChange(onRangeForSync);
       unsubSync();
+      unsubSyncPrice();
+      window.removeEventListener('mousemove', onSyncMouseMovePrice);
+      container.removeEventListener('wheel', onSyncWheelPrice);
       chart.unsubscribeCrosshairMove(onCrosshairMove);
       chart.unsubscribeCrosshairMove(onCrosshairMoveForSeparatorLabels);
       if (saveViewTimerRef.current !== undefined) window.clearTimeout(saveViewTimerRef.current);
@@ -1828,6 +1866,7 @@ export function CandleChart({
     // ドラッグ等で調整した価格軸の拡大率・位置をそのまま維持するため
     // ここでは触らない（再有効化するとその都度リセットされてしまう）
     if (isPlayingRef.current) {
+      if (chartRef.current) fixedPriceRanges.delete(chartRef.current);
       chartRef.current?.priceScale('right').applyOptions({ autoScale: true });
     }
     // 可視範囲確定後に再同期（範囲変更イベントに頼らず確実に揃える）

@@ -5,6 +5,7 @@ import { loadChartView, relativeViewToLogicalRange } from '../../lib/chartViewSt
 import { priceAtTime } from '../../lib/crosshairSync';
 import { logError } from '../../lib/errorLog';
 import type { ReadRef } from './refs';
+import { fixedPriceRanges } from './syncScroll';
 
 const MIN_JUMP_SPAN_BARS = 30; // 日時ジャンプ時、表示幅がこの本数分未満にはならないようにする
 // createChartのtimeScale.rightOffsetと同じ値（「最新足に固定」を自前計算するため）。非メインの初回フィットも使う
@@ -78,6 +79,7 @@ export function useViewRangeCommands(
       centerTime = cs[centerIdx].time;
     }
     ts.resetTimeScale();
+    fixedPriceRanges.delete(chart);
     chart.priceScale('right').applyOptions({ autoScale: true });
     // resetTimeScale()は内部的に更新を次の描画フレームへキューするだけで、直後に
     // getVisibleLogicalRange()を読むとリセット前の古い範囲が返る。1フレーム待ってから読み直す
