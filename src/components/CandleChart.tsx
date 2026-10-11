@@ -484,8 +484,8 @@ export function CandleChart({
         mode: CrosshairMode.Normal,
         // 暗い背景でも位置を追いやすいよう、グリッド線（#1a1a1a）より明確に明るいグレーにする
         // 点線は既定（LargeDashed）より細かいDashedにする
-        vertLine: { color: '#8a8a8a', style: LineStyle.Dashed },
-        horzLine: { color: '#8a8a8a', style: LineStyle.Dashed },
+        vertLine: { color: '#4da3ff', style: LineStyle.Dashed },
+        horzLine: { color: '#4da3ff', style: LineStyle.Dashed },
       },
       rightPriceScale: {
         borderColor: '#1e1e1e',
