@@ -897,7 +897,7 @@ export function CandleChart({
 
     // 全期間スクラバー（実装は./chart/scrubber.ts。マウスイベントの登録もそこで行い、
     // effectのcleanupでdispose()して解除する）
-    const scrubber = createScrubber({ chartRef, trackRef: scrubberTrackRef, thumbRef: scrubberThumbRef });
+    const scrubber = createScrubber({ chartRef, trackRef: scrubberTrackRef, thumbRef: scrubberThumbRef, onScrubEnd: () => captureFollowAnchorRef.current() });
     const syncScrubber = scrubber.sync;
     syncScrubberRef.current = syncScrubber;
     syncScrubber();
@@ -1053,7 +1053,9 @@ export function CandleChart({
       applyingSync = true;
       chart.timeScale().setVisibleLogicalRange({ from: idx - span / 2, to: idx + span / 2 });
       applyingSync = false;
-      captureFollowAnchorFromCurrentView();
+      // setVisibleLogicalRange直後の読み取りは不安定なので、設定した値から直接アンカーを決める
+      const lastIdx = effectiveCursorRef.current;
+      if (lastIdx >= 0) followAnchorRef.current = { span, offset: idx + span / 2 - lastIdx };
     });
 
     // クリックで水平線 / 垂直線を配置、または 指値・TP・SL の価格を取得（各モード中のみ）

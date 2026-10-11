@@ -6,13 +6,14 @@ export interface ScrubberDeps {
   chartRef: ReadRef<IChartApi | null>;
   trackRef: ReadRef<HTMLDivElement | null>;
   thumbRef: ReadRef<HTMLDivElement | null>;
+  onScrubEnd?: () => void; // ドラッグ（表示位置の移動）が終わった時
 }
 
 // ── 全期間スクラバー（YouTubeのシークバーのように、全体に対する現在の表示位置・
 // 幅をバーで示し、ドラッグで平行移動・クリックでジャンプできるようにする） ──────
 // sync: 表示範囲の変化に合わせてつまみの位置・幅を更新する（onRangeChange等から呼ぶ）
 // dispose: 生成時に登録したマウスイベントを解除する（CandleChartのeffect cleanupで呼ぶ）
-export function createScrubber({ chartRef, trackRef, thumbRef }: ScrubberDeps): { sync: () => void; dispose: () => void } {
+export function createScrubber({ chartRef, trackRef, thumbRef, onScrubEnd }: ScrubberDeps): { sync: () => void; dispose: () => void } {
   const getTotalBars = () => {
     const { cursor: cur } = useTraderStore.getState();
     return cur + 1;
@@ -84,6 +85,7 @@ export function createScrubber({ chartRef, trackRef, thumbRef }: ScrubberDeps): 
   // ドラッグ中にカーソルがバーの外へ出ても（youtube等と同じく）薄くしない
   let hovering = false;
   const onUp = () => {
+    if (scrubbing) onScrubEnd?.();
     scrubbing = false;
     scrubStartRange = null;
     if (!hovering && trackRef.current) trackRef.current.style.opacity = '0.2';
