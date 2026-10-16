@@ -150,6 +150,25 @@ function loadSavedShowCrosshair(): boolean {
   try { return localStorage.getItem(SHOW_CROSSHAIR_STORAGE_KEY) !== 'false'; } catch { return true; }
 }
 
+// インジケータ（EMA/SMA/BB/雲/週足線/セッション帯）のON/OFFは1つのキーにまとめて記憶する
+const INDICATORS_STORAGE_KEY = 'vt:indicators';
+type IndicatorFlags = { showEMA: boolean; showSMA: boolean; showBB: boolean; showCloud: boolean; showWeekLines: boolean; showSessions: boolean };
+const DEFAULT_INDICATORS: IndicatorFlags = { showEMA: false, showSMA: true, showBB: true, showCloud: true, showWeekLines: true, showSessions: true };
+function loadSavedIndicators(): IndicatorFlags {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(INDICATORS_STORAGE_KEY) ?? '{}');
+    const out = { ...DEFAULT_INDICATORS };
+    for (const k of Object.keys(out) as (keyof IndicatorFlags)[]) {
+      if (typeof parsed[k] === 'boolean') out[k] = parsed[k];
+    }
+    return out;
+  } catch { return { ...DEFAULT_INDICATORS }; }
+}
+function saveIndicators(s: IndicatorFlags): void {
+  const { showEMA, showSMA, showBB, showCloud, showWeekLines, showSessions } = s;
+  try { localStorage.setItem(INDICATORS_STORAGE_KEY, JSON.stringify({ showEMA, showSMA, showBB, showCloud, showWeekLines, showSessions })); } catch { /* 無視 */ }
+}
+
 // 画面の同期スクロールのON/OFF（デフォルトOFF）
 const SYNC_SCROLL_STORAGE_KEY = 'vt:syncScroll';
 function loadSavedSyncScroll(): boolean {
@@ -745,15 +764,10 @@ export const useTraderStore = create<TraderState>((set, get) => ({
   ...loadSavedDrawDrafts(),
   paletteMode: false,
   paletteStyle: { color: '#42a5f5', dash: 'solid', width: 2, fontSize: 18, border: 'solid' },
-  showEMA: false,
-  showSMA: true,
-  showBB: true,
-  showCloud: true,
+  ...loadSavedIndicators(),
   overlaysHidden: false,
   showCrosshair: loadSavedShowCrosshair(),
   syncScroll: loadSavedSyncScroll(),
-  showWeekLines: true,
-  showSessions: true,
   showHistoryPanel: false,
   memoTradeId: null,
   tradeMarkersVisible: {},
@@ -1769,10 +1783,10 @@ export const useTraderStore = create<TraderState>((set, get) => ({
     else if (selected.kind === 'brush') get().setBrushDraft({ color: paletteStyle.color, width: paletteStyle.width });
     else get().setTextDraft({ color: paletteStyle.color, fontSize: paletteStyle.fontSize, border: paletteStyle.border });
   },
-  toggleEMA: () => set(s => ({ showEMA: !s.showEMA })),
-  toggleSMA: () => set(s => ({ showSMA: !s.showSMA })),
-  toggleBB: () => set(s => ({ showBB: !s.showBB })),
-  toggleCloud: () => set(s => ({ showCloud: !s.showCloud })),
+  toggleEMA: () => { set(s => ({ showEMA: !s.showEMA })); saveIndicators(get()); },
+  toggleSMA: () => { set(s => ({ showSMA: !s.showSMA })); saveIndicators(get()); },
+  toggleBB: () => { set(s => ({ showBB: !s.showBB })); saveIndicators(get()); },
+  toggleCloud: () => { set(s => ({ showCloud: !s.showCloud })); saveIndicators(get()); },
   toggleOverlaysHidden: () => set(s => ({ overlaysHidden: !s.overlaysHidden })),
   toggleCrosshair: () => {
     const next = !get().showCrosshair;
@@ -1784,8 +1798,8 @@ export const useTraderStore = create<TraderState>((set, get) => ({
     set({ syncScroll: next });
     try { localStorage.setItem(SYNC_SCROLL_STORAGE_KEY, String(next)); } catch { /* 無視 */ }
   },
-  toggleWeekLines: () => set(s => ({ showWeekLines: !s.showWeekLines })),
-  toggleSessions: () => set(s => ({ showSessions: !s.showSessions })),
+  toggleWeekLines: () => { set(s => ({ showWeekLines: !s.showWeekLines })); saveIndicators(get()); },
+  toggleSessions: () => { set(s => ({ showSessions: !s.showSessions })); saveIndicators(get()); },
   // 「チャート全表示」: 一時的なプレビューではなく、読み込んだデータの最後まで実際に
   // カーソルを進める（通過した範囲の注文約定・TP/SL判定も行う。advanceを1本ずつ
   // 呼ぶ代わりにprocessOrderRangeへ一括で渡すことで、本数が多くても一瞬で終わる）
