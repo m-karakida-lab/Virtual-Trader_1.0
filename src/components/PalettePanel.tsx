@@ -160,8 +160,9 @@ export function PalettePanel() {
 
   const activeFill = armedKind === 'rect' ? (rectDraft.fill ?? 0) : selectedRectFill;
   const setFill = (fill: number) => {
+    // 選択中の四角形を変えた時も、次に置く四角形の既定（rectDraft）へ引き継ぐ（色・線種と同じ扱い）
     if (selected?.kind === 'rect') updateRect(selected.id, { fill });
-    else setRectDraft({ fill });
+    setRectDraft({ fill });
   };
 
   const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
