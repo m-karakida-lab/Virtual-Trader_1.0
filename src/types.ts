@@ -149,6 +149,7 @@ export interface DrawnRect {
   color: string;
   dash: LineDash;
   width: LineWidth;
+  fill?: number; // 塗りつぶしの濃さ（不透明度0〜1。無い・0は塗らない）
   // 水平線のhiddenTimeframesと同じ仕様（DrawnLine参照）
   hiddenTimeframes?: TimeframeSec[];
   drawnOnTimeframe?: TimeframeSec; // 描いた時の時間足（上位時間足で非表示の設定用。旧データには無い）

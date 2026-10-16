@@ -95,7 +95,7 @@ export function createRectsOverlay(deps: RectsOverlayDeps) {
       ctx.restore();
     };
 
-    const boxes: { x1: number; y1: number; x2: number; y2: number; color: string; dash: LineDash; width: number }[] = [];
+    const boxes: { x1: number; y1: number; x2: number; y2: number; color: string; dash: LineDash; width: number; fill: number }[] = [];
     for (const r of visibleRects) {
       const live = dragPreview && dragPreview.id === r.id ? dragPreview : null;
       const x1 = live ? live.x1 : timeToX(r.time1);
@@ -103,17 +103,26 @@ export function createRectsOverlay(deps: RectsOverlayDeps) {
       const y1 = live ? live.y1 : series.priceToCoordinate(r.price1);
       const y2 = live ? live.y2 : series.priceToCoordinate(r.price2);
       if (x1 === null || x2 === null || y1 === null || y2 === null) continue;
-      boxes.push({ x1, y1: clampBottom(y1), x2, y2: clampBottom(y2), color: r.color, dash: r.dash, width: r.width });
+      boxes.push({ x1, y1: clampBottom(y1), x2, y2: clampBottom(y2), color: r.color, dash: r.dash, width: r.width, fill: r.fill ?? 0 });
     }
     if (newDraft) {
       boxes.push({
         ...newDraft,
         y1: clampBottom(newDraft.y1),
         y2: clampBottom(newDraft.y2),
-        color: rectDraft.color, dash: rectDraft.dash, width: rectDraft.width,
+        color: rectDraft.color, dash: rectDraft.dash, width: rectDraft.width, fill: rectDraft.fill ?? 0,
       });
     }
 
+    // 塗りは枠線より先に描く。ロウソク足との重なりは下のcutCandlesFromCanvasで抜く
+    for (const b of boxes) {
+      if (b.fill <= 0) continue;
+      ctx.save();
+      ctx.globalAlpha = b.fill;
+      ctx.fillStyle = b.color;
+      ctx.fillRect(Math.min(b.x1, b.x2), Math.min(b.y1, b.y2), Math.abs(b.x2 - b.x1), Math.abs(b.y2 - b.y1));
+      ctx.restore();
+    }
     // 縦線・横線ともdestination-out（下）より前に描き、ロウソク足を優先させる
     for (const b of boxes) drawVerticalSides(b.x1, b.y1, b.x2, b.y2, b.color, b.dash, b.width);
     for (const b of boxes) drawHorizontalSides(b.x1, b.y1, b.x2, b.y2, b.color, b.dash, b.width);

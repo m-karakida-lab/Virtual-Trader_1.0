@@ -15,6 +15,10 @@ const HLINE_TF_OPTIONS: { v: TimeframeSec; label: string }[] = [
   { v: WEEK_SEC, label: '1W' },
   { v: MONTH_SEC, label: 'MN' },
 ];
+// 四角形の塗りつぶしの濃さ（0=塗らない）
+const RECT_FILL_OPTIONS: { v: number; label: string }[] = [
+  { v: 0, label: 'なし' }, { v: 0.05, label: '薄' }, { v: 0.1, label: '中' }, { v: 0.25, label: '濃' }, { v: 0.4, label: '最濃' },
+];
 const TEXT_BORDER_OPTIONS: { v: TextBorderStyle; label: string }[] = [
   { v: 'solid', label: '実線' }, { v: 'dashed', label: '破線' }, { v: 'dotted', label: '点線' }, { v: 'none', label: '枠なし' },
 ];
@@ -89,6 +93,12 @@ export function PalettePanel() {
     selected?.kind === 'brush' ? (s.brushes.find(b => b.id === selected.id)?.smoothing ?? DEFAULT_BRUSH_SMOOTHING) : DEFAULT_BRUSH_SMOOTHING
   );
 
+  // 四角形の塗りの濃さ。選択中の既存四角形はその値、配置前（armed）は次に置く四角形用のrectDraft.fill
+  const selectedRectFill = useTraderStore(s =>
+    selected?.kind === 'rect' ? (s.rects.find(r => r.id === selected.id)?.fill ?? 0) : 0
+  );
+  const updateRect = useTraderStore(s => s.updateRect);
+
   // 「書いてから見た目を直す」だけでなく「見た目を決めてから書く」需要があるため、図形を
   // 選択していなくても描画ツールのどれかが起動中（配置前）ならパレットを出す。その場合は
   // 選択中の図形ではなく、次に配置する時に使う各種Draft（lineDraft等）へ直接書き込む
@@ -146,6 +156,12 @@ export function PalettePanel() {
   const setSmoothing = (smoothing: number) => {
     if (selected?.kind === 'brush') updateBrush(selected.id, { smoothing });
     else setBrushDraft({ smoothing });
+  };
+
+  const activeFill = armedKind === 'rect' ? (rectDraft.fill ?? 0) : selectedRectFill;
+  const setFill = (fill: number) => {
+    if (selected?.kind === 'rect') updateRect(selected.id, { fill });
+    else setRectDraft({ fill });
   };
 
   const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
@@ -311,6 +327,23 @@ export function PalettePanel() {
               >{w}px</button>
             ))}
           </div>
+          {kind === 'rect' && (
+            <div style={{ display: 'flex', gap: '3px' }}>
+              {RECT_FILL_OPTIONS.map(o => (
+                <button
+                  key={o.v}
+                  onClick={() => setFill(o.v)}
+                  title="塗りつぶしの濃さ"
+                  style={{
+                    backgroundColor: activeFill === o.v ? '#202020' : '#161616',
+                    color: activeFill === o.v ? '#ccc' : '#666',
+                    border: activeFill === o.v ? '1px solid #3a3a3a' : '1px solid #222',
+                    borderRadius: '3px', padding: '5px 10px', cursor: 'pointer', fontSize: '13px', fontWeight: 700,
+                  }}
+                >{o.label}</button>
+              ))}
+            </div>
+          )}
         </>
       )}
       {/* 時間足ごとの表示ON/OFF。全8種の描画要素で共通（選択中のみ） */}

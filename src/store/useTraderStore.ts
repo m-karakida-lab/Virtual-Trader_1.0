@@ -189,7 +189,7 @@ const DRAW_DRAFTS_STORAGE_KEY = 'vt:drawDrafts';
 
 interface DrawDrafts {
   lineDraft: { color: string; dash: LineDash; width: LineWidth };
-  rectDraft: { color: string; dash: LineDash; width: LineWidth };
+  rectDraft: { color: string; dash: LineDash; width: LineWidth; fill: number };
   trendLineDraft: { color: string; dash: LineDash; width: LineWidth };
   channelDraft: { color: string; dash: LineDash; width: LineWidth };
   arrowDraft: { color: string; dash: LineDash; width: LineWidth };
@@ -200,7 +200,7 @@ interface DrawDrafts {
 function defaultDrawDrafts(): DrawDrafts {
   return {
     lineDraft: { color: '#e0e0e0', dash: 'solid', width: 2 },
-    rectDraft: { color: LINE_COLORS[3], dash: 'solid', width: 2 }, // パレットにある青（#42a5f5）
+    rectDraft: { color: LINE_COLORS[3], dash: 'solid', width: 2, fill: 0 }, // パレットにある青（#42a5f5）
     trendLineDraft: { color: LINE_COLORS[3], dash: 'solid', width: 2 },
     channelDraft: { color: LINE_COLORS[3], dash: 'solid', width: 2 },
     arrowDraft: { color: LINE_COLORS[3], dash: 'solid', width: 2 },
@@ -414,7 +414,7 @@ interface TraderState {
   magnetStrength: Exclude<MagnetMode, 'off'>; // OFF→ON時に使う強さ（localStorageに記憶）
   selected: LineSelection | null; // 水平線・垂直線・四角形・トレンドライン・ブラシ・テキストのいずれか選択中の1つ
   lineDraft: { color: string; dash: LineDash; width: LineWidth };
-  rectDraft: { color: string; dash: LineDash; width: LineWidth };
+  rectDraft: { color: string; dash: LineDash; width: LineWidth; fill: number };
   trendLineDraft: { color: string; dash: LineDash; width: LineWidth };
   channelDraft: { color: string; dash: LineDash; width: LineWidth };
   arrowDraft: { color: string; dash: LineDash; width: LineWidth };
@@ -529,7 +529,7 @@ interface TraderState {
   removeRect: (id: number) => void;
   duplicateRect: (id: number, time1: number, price1: number, time2: number, price2: number) => void;
   toggleDrawRect: () => void;
-  setRectDraft: (patch: Partial<{ color: string; dash: LineDash; width: LineWidth }>) => void;
+  setRectDraft: (patch: Partial<{ color: string; dash: LineDash; width: LineWidth; fill: number }>) => void;
   addTrendLine: (time1: number, price1: number, time2: number, price2: number) => void;
   updateTrendLine: (id: number, patch: Partial<Omit<DrawnTrendLine, 'id'>>) => void;
   removeTrendLine: (id: number) => void;
