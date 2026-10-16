@@ -666,7 +666,7 @@ export function Controls() {
               <SettingsSection icon="💾" title="自動保存" last>
                 <span style={{ color: autoSaveArmed ? '#888' : '#555', fontSize: '13px' }}>
                   {autoSaveArmed
-                    ? <>ON{lastSavedAt !== null ? `・最終保存 ${fmtSavedAt(lastSavedAt)}` : ''}</>
+                    ? <>ON{lastSavedAt !== null ? `・最終保存 ${fmtSavedAt(lastSavedAt, true)}` : ''}</>
                     : 'OFF（「上書き保存」を1回行うと有効になります）'}
                   {autoSaveArmed && <span style={{ color: '#555' }}>（10分ごと、変更があった時のみ）</span>}
                 </span>

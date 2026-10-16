@@ -56,11 +56,11 @@ function OpenMenuButton({
 // 保存時刻（実時刻・ローカル）を"HH:MM"で表示。リプレイ上の足時刻（JST基準の別フォーマット）
 // とは無関係な、実際にディスクへ書き込んだ壁時計時刻なのでDateのローカルゲッターでよい。
 // 自動保存の状態表示（Controls.tsxの「設定」メニュー内）からも使う
-export function fmtSavedAt(ms: number): string {
+export function fmtSavedAt(ms: number, withDate = false): string {
   const d = new Date(ms);
   const hh = String(d.getHours()).padStart(2, '0');
   const mm = String(d.getMinutes()).padStart(2, '0');
-  return `${hh}:${mm}`;
+  return withDate ? `${d.getMonth() + 1}/${d.getDate()} ${hh}:${mm}` : `${hh}:${mm}`;
 }
 
 export function FileLoader() {
