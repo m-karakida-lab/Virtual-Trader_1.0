@@ -307,6 +307,7 @@ function DrawnObjectsPopup({ disabled }: { disabled: boolean }) {
   const removeArrow = useTraderStore(s => s.removeArrow);
   const removeBrush = useTraderStore(s => s.removeBrush);
   const removeText = useTraderStore(s => s.removeText);
+  const clearAllDrawings = useTraderStore(s => s.clearAllDrawings);
   const centerOnTime = useTraderStore(s => s.centerOnTime);
 
   useEffect(() => {
@@ -357,6 +358,12 @@ function DrawnObjectsPopup({ disabled }: { disabled: boolean }) {
           maxHeight: `${anchor.maxHeight}px`, overflowY: 'auto',
         }}>
           {isEmpty && <span style={{ color: '#555', fontSize: '14px', padding: '4px 0' }}>描画物はありません</span>}
+          {!isEmpty && (
+            <button
+              onClick={() => { if (window.confirm('描画をすべて削除しますか？（Ctrl/Cmd+Zで元に戻せます）')) clearAllDrawings(); }}
+              style={{ background: 'none', border: '1px solid #3a3a3a', borderRadius: '3px', color: '#ef5350', cursor: 'pointer', fontSize: '13px', padding: '3px 8px', alignSelf: 'flex-start' }}
+            >すべて削除</button>
+          )}
 
           {lines.map(line => {
             const isSel = selected?.kind === 'h' && selected.id === line.id;

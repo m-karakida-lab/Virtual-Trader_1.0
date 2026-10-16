@@ -120,7 +120,7 @@ DuckDB: `candles_1m`（ts BIGINT, open/high/low/close DOUBLE, volume BIGINT）�
   - マウス: `drag`（`DragSession`/`EditTool`/`combineTools`/`lockChartForDrag`）。ツール: `vlineTool`/`twoPointTool`（トレンド・矢印）/`channelTool`/`rectTool`/`brushTool`/`priceLineTool`/`textMoveTool`/`measureTool`
   - 部品: `hitTest`（`findXxxNear`）、`coordinates`（`pixelToTime`/`pixelToContinuousTime`/`magnetSnap`）、`candleIndex`、`canvas`（`DASH_TO_CANVAS`/`beginCanvasFrame`）、`keyboard`、`textEditing`
   - フック: `useIndicatorSeries`（メインの増分計算）、`useViewRange`（`useViewRangeCommands`=リサイズ/リセット/最新足、`useViewRangeSync`=追従/十字同期/時間足切替/日付・ジャンプ同期）、`usePriceLines`
-- `components/ChartHeader.tsx` / `Controls.tsx`（下部バー・`MenuButton`ポップアップ・再生ボタン）/ `OrderPanel.tsx` / `PalettePanel.tsx`（位置はマウント中のみ記憶）/ `DrawToolbar.tsx`（ツール起動と`DrawnObjectsPopup`一覧）/ `HistoryPanel.tsx` / `FileLoader.tsx` / `ErrorBoundary.tsx`（`main.tsx`でApp全体を包む）
+- `components/ChartHeader.tsx` / `Controls.tsx`（下部バー・`MenuButton`ポップアップ・再生ボタン）/ `OrderPanel.tsx` / `PalettePanel.tsx`（位置はマウント中のみ記憶）/ `DrawToolbar.tsx`（ツール起動と`DrawnObjectsPopup`一覧。「すべて削除」は確認後に`clearAllDrawings`、Undo1手で戻る）/ `HistoryPanel.tsx` / `FileLoader.tsx` / `ErrorBoundary.tsx`（`main.tsx`でApp全体を包む）
 - `OrderPanel`: 開いた時・注文種別/方向切替時に`lastOrderRatiosByKey`（`${orderType}:${side}`）の前回比率を価格/TP/SLへ仮入力
 
 ## 不変条件 / 地雷

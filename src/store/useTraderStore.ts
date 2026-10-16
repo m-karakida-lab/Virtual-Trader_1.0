@@ -557,6 +557,8 @@ interface TraderState {
   addText: (time: number, price: number, text: string) => void;
   updateText: (id: number, patch: Partial<Omit<DrawnText, 'id'>>) => void;
   removeText: (id: number) => void;
+  // 描画の管理の「すべて削除」。1手のUndoで全部戻せる
+  clearAllDrawings: () => void;
   duplicateText: (id: number, time: number, price: number) => void;
   toggleDrawText: () => void;
   setTextDraft: (patch: Partial<{ color: string; fontSize: TextFontSize; border: TextBorderStyle }>) => void;
@@ -1655,6 +1657,10 @@ export const useTraderStore = create<TraderState>((set, get) => ({
         paletteMode: wasSelected ? false : s.paletteMode,
       };
     });
+  },
+  clearAllDrawings: () => {
+    pushDrawHistory(get, set);
+    set({ lines: [], vlines: [], rects: [], trendLines: [], channels: [], arrows: [], brushes: [], texts: [], selected: null, paletteMode: false });
   },
   duplicateText: (id: number, time: number, price: number) => {
     const { texts, nextTextId } = get();
