@@ -165,6 +165,7 @@ export function PalettePanel() {
     setRectDraft({ fill });
   };
 
+  const [detailOpen, setDetailOpen] = useState(false);
   const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
   const dragRef = useRef<{ startX: number; startY: number; origX: number; origY: number; el: HTMLDivElement } | null>(null);
 
@@ -300,6 +301,14 @@ export function PalettePanel() {
         </>
       ) : (
         <>
+          {/* 四角形は項目が多いので、線種・太さ・塗りは折りたたむ（色と時間足だけ常時表示） */}
+          {kind === 'rect' && (
+            <button
+              onClick={() => setDetailOpen(o => !o)}
+              style={{ background: 'none', border: 'none', color: '#888', cursor: 'pointer', fontSize: '12px', padding: 0, textAlign: 'left' }}
+            >{detailOpen ? '▾' : '▸'} 線・塗り</button>
+          )}
+          {(kind !== 'rect' || detailOpen) && (<>
           <div style={{ display: 'flex', gap: '3px' }}>
             {DASH_OPTIONS.map(d => (
               <button
@@ -345,6 +354,7 @@ export function PalettePanel() {
               ))}
             </div>
           )}
+          </>)}
         </>
       )}
       {/* 時間足ごとの表示ON/OFF。全8種の描画要素で共通（選択中のみ） */}
