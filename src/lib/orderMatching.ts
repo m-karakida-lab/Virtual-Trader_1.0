@@ -1,4 +1,7 @@
-import type { Candle, Position, PendingOrder, ClosedTrade } from '../types';
+import type { Candle, Position, PendingOrder, ClosedTrade, Side, TimeframeSec } from '../types';
+
+// 2σタッチTPの水準（価格と、その水準を出した足の開始時刻）を返す関数。算出できなければundefined
+export type BbLevelFn = (tfSec: TimeframeSec, side: Side, time: number) => { price: number; barTime: number } | undefined;
 
 // 通過したローソク足の範囲（fromIdx は除外、toIdx は含む）について
 // 未約定注文の約定判定・オープン中ポジションの TP/SL 判定を行う。
@@ -12,6 +15,7 @@ export function processOrderRange(
   closedTrades: ClosedTrade[],
   balance: number,
   nextId: number,
+  bbLevel?: BbLevelFn,
 ): { positions: Position[]; pendingOrders: PendingOrder[]; closedTrades: ClosedTrade[]; balance: number; nextId: number; changed: boolean } {
   let changed = false;
 
@@ -25,7 +29,7 @@ export function processOrderRange(
         if (c.low <= order.price && order.price <= c.high) {
           positions = [...positions, {
             id: nextId, side: order.side, openPrice: order.price,
-            lots: order.lots, openTime: c.time, tp: order.tp, sl: order.sl, rrImage: order.rrImage,
+            lots: order.lots, openTime: c.time, tp: order.tp, sl: order.sl, bbTpTf: order.bbTpTf, beMove: order.beMove, rrImage: order.rrImage,
           }];
           nextId += 1;
           changed = true;
@@ -41,13 +45,27 @@ export function processOrderRange(
       for (const pos of positions) {
         // SL を先に判定する（同一バーで TP/SL 両方ヒットした場合は不利な方を優先）
         let exitPrice: number | undefined;
+        // 2σタッチTP: 利益側になる水準（BUYは建値より上、SELLは下）の時だけ有効
+        let bandTp: number | undefined;
+        let bandBarTime: number | undefined;
+        if (pos.bbTpTf !== undefined && bbLevel) {
+          const lv = bbLevel(pos.bbTpTf, pos.side, c.time);
+          if (lv !== undefined && (pos.side === 'BUY' ? lv.price > pos.openPrice : lv.price < pos.openPrice)) { bandTp = lv.price; bandBarTime = lv.barTime; }
+        }
         if (pos.side === 'BUY') {
           if (pos.sl !== undefined && c.low <= pos.sl) exitPrice = pos.sl;
-          else if (pos.tp !== undefined && c.high >= pos.tp) exitPrice = pos.tp;
+          else {
+            const hits = [pos.tp, bandTp].filter((v): v is number => v !== undefined && c.high >= v);
+            if (hits.length > 0) exitPrice = Math.min(...hits); // 先に届くのは低い方
+          }
         } else {
           if (pos.sl !== undefined && c.high >= pos.sl) exitPrice = pos.sl;
-          else if (pos.tp !== undefined && c.low <= pos.tp) exitPrice = pos.tp;
+          else {
+            const hits = [pos.tp, bandTp].filter((v): v is number => v !== undefined && c.low <= v);
+            if (hits.length > 0) exitPrice = Math.max(...hits);
+          }
         }
+        const byBand = exitPrice !== undefined && exitPrice === bandTp && exitPrice !== pos.sl;
         if (exitPrice !== undefined) {
           const dir = pos.side === 'BUY' ? 1 : -1;
           const pnl = (exitPrice - pos.openPrice) * pos.lots * dir;
@@ -55,10 +73,22 @@ export function processOrderRange(
           closedTrades = [...closedTrades, {
             id: pos.id, side: pos.side, openPrice: pos.openPrice, closePrice: exitPrice,
             openTime: pos.openTime, closeTime: c.time, lots: pos.lots, pnl,
-            tp: pos.tp, sl: pos.sl, rrImage: pos.rrImage,
+            tp: pos.tp, sl: pos.slOrig ?? pos.sl, beMoved: pos.slOrig !== undefined ? true : undefined, bbTpTf: pos.bbTpTf, bbTpBarTime: byBand ? bandBarTime : undefined, rrImage: pos.rrImage,
           }];
           changed = true;
         } else {
+          // 含み益がSL幅の50%に達したら、SLを建値へ移す（次の足から有効。同じ足内の前後関係は不明なため）
+          if (pos.beMove && pos.slOrig === undefined && pos.sl !== undefined) {
+            const half = (pos.openPrice - pos.sl) / 2; // BUY: 正、SELL: 負
+            const hit = pos.side === 'BUY'
+              ? half > 0 && c.high >= pos.openPrice + half
+              : half < 0 && c.low <= pos.openPrice + half;
+            if (hit) {
+              stillOpen.push({ ...pos, slOrig: pos.sl, sl: pos.openPrice });
+              changed = true; // 呼び出し側はchangedの時だけpositionsを反映する
+              continue;
+            }
+          }
           stillOpen.push(pos);
         }
       }

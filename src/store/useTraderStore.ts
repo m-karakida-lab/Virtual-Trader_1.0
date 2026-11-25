@@ -9,6 +9,7 @@ import { writeToHandle } from '../lib/openHistory';
 import { logError } from '../lib/errorLog';
 import { findBucketIndexContaining, buildPartialCandle } from '../lib/partialCandle';
 import { processOrderRange } from '../lib/orderMatching';
+import { bbLevelAt, buildBbLevels, type BbLevels } from '../lib/bbLevels';
 
 const DEFAULT_INITIAL_BALANCE = 1_000_000;
 
@@ -149,6 +150,28 @@ const SHOW_CROSSHAIR_STORAGE_KEY = 'vt:showCrosshair';
 function loadSavedShowCrosshair(): boolean {
   try { return localStorage.getItem(SHOW_CROSSHAIR_STORAGE_KEY) !== 'false'; } catch { return true; }
 }
+
+// 発注パネルで選んだ2σタッチTPの時間足は、発注後・再起動後も残す
+const BB_TP_TF_STORAGE_KEY = 'vt:bbTpTf';
+function loadSavedBbTpTf(): TimeframeSec | null {
+  try {
+    const v = Number(localStorage.getItem(BB_TP_TF_STORAGE_KEY));
+    return TIMEFRAMES.some(t => t.sec === v) ? v as TimeframeSec : null;
+  } catch { return null; }
+}
+
+// 発注パネルの「含み益がSL幅の50%でSLを建値へ」は、選択を発注後・再起動後も残す
+const BREAK_EVEN_STORAGE_KEY = 'vt:breakEven';
+function loadSavedBreakEven(): boolean {
+  try { return localStorage.getItem(BREAK_EVEN_STORAGE_KEY) === 'true'; } catch { return false; }
+}
+
+// 2σタッチTP用の±2σ水準（時間足ごと）。CSVを読み込み直したら捨てる
+const bbLevelCache = new Map<number, BbLevels>();
+const bbLevelFn = (tfSec: number, side: Side, time: number) => {
+  const lv = bbLevelCache.get(tfSec);
+  return lv ? bbLevelAt(lv, side, time) : undefined;
+};
 
 // インジケータ（EMA/SMA/BB/雲/週足線/セッション帯）のON/OFFは1つのキーにまとめて記憶する
 const INDICATORS_STORAGE_KEY = 'vt:indicators';
@@ -378,6 +401,10 @@ interface TraderState {
   orderType: OrderType;  // 発注パネルで選択中の注文種別
   draftPrice: number | null; // 指値・逆指値の発注価格（draft）
   draftTP: number | null;    // 発注時の TP（draft）
+  draftBbTpTf: TimeframeSec | null; // 発注時の2σタッチTPの時間足（null=使わない）
+  draftBreakEven: boolean; // 発注時の「含み益がSL幅の50%でSLを建値へ移す」（`vt:breakEven`に記憶）
+  setDraftBreakEven: (v: boolean) => void;
+  setDraftBbTpTf: (tf: TimeframeSec | null) => void;
   draftSL: number | null;    // 発注時の SL（draft）
   // 直近の発注で「価格・TP・SLがエントリー価格（成行なら約定値、指値/逆指値ならdraftPrice）
   // から何%離れていたか」を比率で覚えておく。発注パネルを開いた時（＋注文種別/方向を
@@ -720,6 +747,8 @@ export const useTraderStore = create<TraderState>((set, get) => ({
   orderType: 'market',
   draftPrice: null,
   draftTP: null,
+  draftBbTpTf: loadSavedBbTpTf(),
+  draftBreakEven: loadSavedBreakEven(),
   draftSL: null,
   lastOrderRatiosByKey: {},
   pickTarget: null,
@@ -879,6 +908,8 @@ export const useTraderStore = create<TraderState>((set, get) => ({
           : `${fileArray.length}件のCSV`,
         dataVersion: get().dataVersion + 1,
       });
+      bbLevelCache.clear();
+      get().setDraftBbTpTf(get().draftBbTpTf); // 記憶した時間足の2σを読み込み直す
       setTimeout(() => {
         if (get().loadingMsg.startsWith('✓')) set({ loadingMsg: '' });
       }, 5000);
@@ -1064,7 +1095,7 @@ export const useTraderStore = create<TraderState>((set, get) => ({
     const { cursor, candles, timeframeSec, positions, pendingOrders, closedTrades, balance, nextId } = get();
     if (cursor < candles.length - 1) {
       const newCursor = Math.min(cursor + Math.max(1, steps), candles.length - 1);
-      const result = processOrderRange(candles, cursor, newCursor, positions, pendingOrders, closedTrades, balance, nextId);
+      const result = processOrderRange(candles, cursor, newCursor, positions, pendingOrders, closedTrades, balance, nextId, bbLevelFn);
       set({
         cursor: newCursor,
         // 実際にカーソルを動かしたので「今」を新しい足に合わせ直す（切替直後だけ
@@ -1114,7 +1145,7 @@ export const useTraderStore = create<TraderState>((set, get) => ({
 
     // 前進ジャンプの場合だけ、通過した範囲の注文約定・TP/SL判定を行う
     const result = idx > oldCursor
-      ? processOrderRange(candles, oldCursor, idx, positions, pendingOrders, closedTrades, balance, nextId)
+      ? processOrderRange(candles, oldCursor, idx, positions, pendingOrders, closedTrades, balance, nextId, bbLevelFn)
       : null;
 
     // 通常の「日付移動」は過去日付へジャンプしても cursor を戻さない（表示位置を動かす
@@ -1157,6 +1188,26 @@ export const useTraderStore = create<TraderState>((set, get) => ({
   setOrderType: (t: OrderType) => set({ orderType: t }),
   setDraftPrice: (v: number | null) => set({ draftPrice: v }),
   setDraftTP: (v: number | null) => set({ draftTP: v }),
+  setDraftBreakEven: v => {
+    set({ draftBreakEven: v });
+    try { localStorage.setItem(BREAK_EVEN_STORAGE_KEY, String(v)); } catch { /* 無視 */ }
+  },
+  // 選んだ時間足の±2σを先に用意する（発注・約定判定は同期処理のため、集計は選択時に済ませる）
+  setDraftBbTpTf: tf => {
+    set({ draftBbTpTf: tf, error: null });
+    try { localStorage.setItem(BB_TP_TF_STORAGE_KEY, tf === null ? '' : String(tf)); } catch { /* 無視 */ }
+    if (tf === null || bbLevelCache.has(tf)) return;
+    void (async () => {
+      try {
+        const { candles, timeframeSec } = get();
+        const source = tf === timeframeSec ? candles : await queryCandles(await initDuckDB(), tf);
+        bbLevelCache.set(tf, buildBbLevels(source));
+      } catch (e) {
+        logError('setDraftBbTpTf', e);
+        set({ draftBbTpTf: null, error: `2σの計算に失敗しました: ${String(e)}` });
+      }
+    })();
+  },
   setDraftSL: (v: number | null) => set({ draftSL: v }),
   clearDraft: () => set({ draftPrice: null, draftTP: null, draftSL: null, pickTarget: null }),
 
@@ -1191,11 +1242,17 @@ export const useTraderStore = create<TraderState>((set, get) => ({
       }),
 
   submitOrder: (side: Side, rrImage?: string) => {
-    const { orderType, lots, lotMode, riskPercent, draftPrice, draftTP, draftSL, candles, cursor, positions, nextId, pendingOrders, nextOrderId, balance } = get();
+    const { orderType, lots, lotMode, riskPercent, draftPrice, draftTP, draftSL, draftBbTpTf, draftBreakEven, candles, cursor, positions, nextId, pendingOrders, nextOrderId, balance } = get();
     const c = candles[cursor];
     if (!c) return false;
     const tp = draftTP ?? undefined;
+    const bbTpTf = draftBbTpTf ?? undefined;
+    if (bbTpTf !== undefined && !bbLevelCache.has(bbTpTf)) {
+      set({ error: '2σを計算中です。少し待ってからもう一度発注してください' });
+      return false;
+    }
     const sl = draftSL ?? undefined;
+    const beMove = draftBreakEven && sl !== undefined ? true : undefined;
     const entryPrice = orderType === 'market' ? c.close : draftPrice;
 
     // TP/SLは建値に対してBUY/SELLで上下が決まっている（あり得ない指定を弾く）。
@@ -1255,7 +1312,7 @@ export const useTraderStore = create<TraderState>((set, get) => ({
         return false;
       }
       set({
-        positions: [...positions, { id: nextId, side, openPrice: c.close, lots: useLots, openTime: c.time, tp, sl, rrImage }],
+        positions: [...positions, { id: nextId, side, openPrice: c.close, lots: useLots, openTime: c.time, tp, sl, bbTpTf, beMove, rrImage }],
         nextId: nextId + 1,
         draftTP: null, draftSL: null,
         lastOrderRatiosByKey, error: null,
@@ -1275,7 +1332,7 @@ export const useTraderStore = create<TraderState>((set, get) => ({
       }
 
       set({
-        pendingOrders: [...pendingOrders, { id: nextOrderId, side, type: orderType, price: draftPrice, lots: useLots, tp, sl, rrImage }],
+        pendingOrders: [...pendingOrders, { id: nextOrderId, side, type: orderType, price: draftPrice, lots: useLots, tp, sl, bbTpTf, beMove, rrImage }],
         nextOrderId: nextOrderId + 1,
         lastOrderRatiosByKey,
         draftPrice: null, draftTP: null, draftSL: null, error: null,
@@ -1317,7 +1374,7 @@ export const useTraderStore = create<TraderState>((set, get) => ({
       closedTrades: [...closedTrades, {
         id: pos.id, side: pos.side, openPrice: pos.openPrice, closePrice: c.close,
         openTime: pos.openTime, closeTime: c.time, lots: pos.lots, pnl,
-        tp: pos.tp, sl: pos.sl, rrImage: pos.rrImage,
+        tp: pos.tp, sl: pos.slOrig ?? pos.sl, beMoved: pos.slOrig !== undefined ? true : undefined, rrImage: pos.rrImage,
       }],
     });
   },
@@ -1332,7 +1389,7 @@ export const useTraderStore = create<TraderState>((set, get) => ({
       return {
         id: pos.id, side: pos.side, openPrice: pos.openPrice, closePrice: c.close,
         openTime: pos.openTime, closeTime: c.time, lots: pos.lots, pnl,
-        tp: pos.tp, sl: pos.sl, rrImage: pos.rrImage,
+        tp: pos.tp, sl: pos.slOrig ?? pos.sl, beMoved: pos.slOrig !== undefined ? true : undefined, rrImage: pos.rrImage,
       };
     });
     const totalPnl = newTrades.reduce((sum, t) => sum + t.pnl, 0);
@@ -1808,7 +1865,7 @@ export const useTraderStore = create<TraderState>((set, get) => ({
     if (candles.length === 0) return;
     const lastIdx = candles.length - 1;
     if (cursor >= lastIdx) { set({ isPlaying: false }); return; }
-    const result = processOrderRange(candles, cursor, lastIdx, positions, pendingOrders, closedTrades, balance, nextId);
+    const result = processOrderRange(candles, cursor, lastIdx, positions, pendingOrders, closedTrades, balance, nextId, bbLevelFn);
     set({
       cursor: lastIdx,
       mainRevealedUntil: candles[lastIdx].time + timeframeSec,

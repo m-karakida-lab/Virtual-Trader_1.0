@@ -72,3 +72,110 @@ describe('processOrderRange: 指値・逆指値の約定', () => {
     expect(r.positions[0].rrImage).toBe('img');
   });
 });
+
+// 2σタッチTP: 指定時間足の±2σの水準に触れたらその水準で決済。tpとは先に届いた方
+describe('processOrderRange: 2σタッチTP', () => {
+  const candles = [bar(0, 100, 100, 100, 100), bar(60, 100, 103, 99.5, 102)];
+
+  it('BUY: 高値が＋2σに届いたら、その水準で決済する', () => {
+    const r = processOrderRange(candles, 0, 1, [pos({ bbTpTf: 3600 })], [], [], 0, 2, () => ({ price: 102, barTime: 7 }));
+    expect(r.closedTrades[0].closePrice).toBe(102);
+    expect(r.closedTrades[0].bbTpTf).toBe(3600);
+    expect(r.closedTrades[0].bbTpBarTime).toBe(7);
+  });
+
+  it('届かなければ決済しない', () => {
+    const r = processOrderRange(candles, 0, 1, [pos({ bbTpTf: 3600 })], [], [], 0, 2, () => ({ price: 104, barTime: 0 }));
+    expect(r.positions).toHaveLength(1);
+  });
+
+  it('SELL: 安値が−2σに届いたら決済する', () => {
+    const cs = [bar(0, 100, 100, 100, 100), bar(60, 100, 100.5, 97, 98)];
+    const r = processOrderRange(cs, 0, 1, [pos({ side: 'SELL', bbTpTf: 3600 })], [], [], 0, 2, () => ({ price: 98, barTime: 0 }));
+    expect(r.closedTrades[0].closePrice).toBe(98);
+    expect(r.closedTrades[0].pnl).toBeCloseTo(2000);
+  });
+
+  it('tpと併用: 先に届く（BUYは低い方の）水準で決済する', () => {
+    const r = processOrderRange(candles, 0, 1, [pos({ tp: 101, bbTpTf: 3600 })], [], [], 0, 2, () => ({ price: 102, barTime: 0 }));
+    expect(r.closedTrades[0].closePrice).toBe(101);
+    expect(r.closedTrades[0].bbTpBarTime).toBeUndefined(); // 決済は価格TP側
+  });
+
+  it('SLが同じ足で先に触れていたらSL優先', () => {
+    const r = processOrderRange(candles, 0, 1, [pos({ sl: 99.8, bbTpTf: 3600 })], [], [], 0, 2, () => ({ price: 102, barTime: 0 }));
+    expect(r.closedTrades[0].closePrice).toBe(99.8);
+  });
+
+  it('水準が建値より不利側（BUYで建値以下）なら使わない', () => {
+    const r = processOrderRange(candles, 0, 1, [pos({ bbTpTf: 3600 })], [], [], 0, 2, () => ({ price: 99, barTime: 0 }));
+    expect(r.positions).toHaveLength(1);
+  });
+
+  it('水準を返せない（undefined）時は決済しない', () => {
+    const r = processOrderRange(candles, 0, 1, [pos({ bbTpTf: 3600 })], [], [], 0, 2, () => undefined);
+    expect(r.positions).toHaveLength(1);
+  });
+
+  it('指値が約定したポジションへbbTpTfを引き継ぐ', () => {
+    const order: PendingOrder = { id: 1, side: 'BUY', type: 'limit', price: 100, lots: 1000, bbTpTf: 14400 };
+    const r = processOrderRange(candles, 0, 1, [], [order], [], 0, 2, () => undefined);
+    expect(r.positions[0].bbTpTf).toBe(14400);
+  });
+});
+
+// 含み益がSL幅の50%に達したらSLを建値へ移す（次の足から有効）
+describe('processOrderRange: SLを建値へ（50%）', () => {
+  it('BUY: 高値がSL幅の50%に届いたらSLが建値へ移り、元のSLは保持する', () => {
+    // 建値100・SL98（幅2）→ 101で発動
+    const cs = [bar(0, 100, 100, 100, 100), bar(60, 100, 101.2, 99.5, 101)];
+    const r = processOrderRange(cs, 0, 1, [pos({ sl: 98, beMove: true })], [], [], 0, 2);
+    expect(r.positions[0].sl).toBe(100);
+    expect(r.positions[0].slOrig).toBe(98);
+    expect(r.closedTrades).toHaveLength(0);
+    expect(r.changed).toBe(true); // 呼び出し側（ストア）はchangedの時だけ反映する
+  });
+
+  it('届かなければ移さない', () => {
+    const cs = [bar(0, 100, 100, 100, 100), bar(60, 100, 100.9, 99.5, 100.5)];
+    const r = processOrderRange(cs, 0, 1, [pos({ sl: 98, beMove: true })], [], [], 0, 2);
+    expect(r.positions[0].sl).toBe(98);
+    expect(r.positions[0].slOrig).toBeUndefined();
+  });
+
+  it('移した後に建値へ戻ったら建値で決済（損益0、元のSLとbeMovedを記録）', () => {
+    const cs = [bar(0, 100, 100, 100, 100), bar(60, 100, 101.2, 99.5, 101), bar(120, 101, 101, 99.9, 100.2)];
+    const r = processOrderRange(cs, 0, 2, [pos({ sl: 98, beMove: true })], [], [], 1000, 2);
+    expect(r.closedTrades[0].closePrice).toBe(100);
+    expect(r.closedTrades[0].pnl).toBeCloseTo(0);
+    expect(r.closedTrades[0].sl).toBe(98);
+    expect(r.closedTrades[0].beMoved).toBe(true);
+  });
+
+  it('同じ足内では移動を反映しない（同じ足で建値まで戻っても決済しない）', () => {
+    const cs = [bar(0, 100, 100, 100, 100), bar(60, 100, 101.2, 99.5, 100.1)];
+    const r = processOrderRange(cs, 0, 1, [pos({ sl: 98, beMove: true })], [], [], 0, 2);
+    expect(r.closedTrades).toHaveLength(0);
+    expect(r.positions[0].sl).toBe(100);
+  });
+
+  it('SELL: 安値がSL幅の50%に届いたらSLが建値へ移る', () => {
+    const cs = [bar(0, 100, 100, 100, 100), bar(60, 100, 100.5, 98.8, 99)];
+    const r = processOrderRange(cs, 0, 1, [pos({ side: 'SELL', sl: 102, beMove: true })], [], [], 0, 2);
+    expect(r.positions[0].sl).toBe(100);
+    expect(r.positions[0].slOrig).toBe(102);
+  });
+
+  it('beMoveが無ければ移さない／SLが建値の利益側（不正）なら移さない', () => {
+    const cs = [bar(0, 100, 100, 100, 100), bar(60, 100, 105, 99.9, 104)];
+    expect(processOrderRange(cs, 0, 1, [pos({ sl: 98 })], [], [], 0, 2).positions[0].sl).toBe(98);
+    const cs2 = [bar(0, 100, 100, 100, 100), bar(60, 103, 105, 102.5, 104)];
+    expect(processOrderRange(cs2, 0, 1, [pos({ sl: 102, beMove: true })], [], [], 0, 2).positions[0].slOrig).toBeUndefined();
+  });
+
+  it('指値が約定したポジションへbeMoveを引き継ぐ', () => {
+    const order: PendingOrder = { id: 1, side: 'BUY', type: 'limit', price: 100, lots: 1000, sl: 98, beMove: true };
+    const cs = [bar(0, 100, 100, 100, 100), bar(60, 100, 100.5, 99.5, 100)];
+    expect(processOrderRange(cs, 0, 1, [], [order], [], 0, 2).positions[0].beMove).toBe(true);
+  });
+});

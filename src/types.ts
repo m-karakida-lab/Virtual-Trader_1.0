@@ -17,6 +17,9 @@ export interface Position {
   openTime: number;
   tp?: number; // テイクプロフィット価格
   sl?: number; // ストップロス価格
+  bbTpTf?: TimeframeSec; // 指定した時間足の±2σ（BUY=＋2σ、SELL=−2σ）にタッチしたらTP。tpと併用可（先に届いた方）
+  beMove?: boolean; // 含み益がSL幅の50%に達したらSLを建値へ移す（SL設定時のみ）
+  slOrig?: number;  // 建値へ移した後に残す、元のSL（移動前。R:R等の算出用）
   rrImage?: string; // 発注時のR:R表示のキャプチャ（JPEG data URL）。決済後もClosedTradeへ引き継ぐ
 }
 
@@ -29,6 +32,8 @@ export interface PendingOrder {
   lots: number;
   tp?: number;
   sl?: number;
+  bbTpTf?: TimeframeSec;
+  beMove?: boolean;
   rrImage?: string;
 }
 
@@ -46,6 +51,9 @@ export interface ClosedTrade {
   // 取引（vtd/旧セッション）には無いため任意。手動決済等でTP/SL未設定だった場合もundefined
   tp?: number;
   sl?: number;
+  bbTpTf?: TimeframeSec; // 2σタッチTPを設定していた時間足
+  beMoved?: boolean;     // SLを建値へ移した取引（slは移動前の元のSL）
+  bbTpBarTime?: number;  // 2σタッチTPで決済した時、その水準を出した足（直前に確定した足）の開始時刻
   // トレード日誌用の自由メモ（取引履歴パネルで編集、vtdに保存される）。未入力ならundefined
   memo?: string;
   // 発注時のR:R表示のキャプチャ（JPEG data URL、TP/SLを入れて発注した取引のみ）。vtdにも保存される

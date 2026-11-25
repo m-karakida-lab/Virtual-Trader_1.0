@@ -2,7 +2,8 @@ import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { createChart, type IChartApi, type ISeriesApi, type Time } from 'lightweight-charts';
 import { useTraderStore } from '../store/useTraderStore';
 import type { ClosedTrade } from '../types';
-import { LINE_COLORS } from '../types';
+import { LINE_COLORS, TIMEFRAMES } from '../types';
+import { fmtVTime } from './Controls';
 import { currencySymbol } from '../lib/currency';
 import { pricePrecision } from '../lib/pips';
 import { fmtDuration, tradePips } from '../lib/tradeFormat';
@@ -625,7 +626,15 @@ export function HistoryPanel() {
                     <td style={{ padding: '6px 16px', color: t.side === 'BUY' ? '#26a69a' : '#ef5350', fontWeight: 700 }}>{t.side}</td>
                     <td style={{ padding: '6px 16px', color: '#888' }}>{t.lots.toLocaleString()}</td>
                     <td style={{ padding: '6px 16px', color: '#aaa' }}>{t.openPrice.toFixed(pricePrecision(t.openPrice))}</td>
-                    <td style={{ padding: '6px 16px', color: '#aaa' }}>{t.closePrice.toFixed(pricePrecision(t.closePrice))}</td>
+                    <td style={{ padding: '6px 16px', color: '#aaa' }}>
+                      {t.closePrice.toFixed(pricePrecision(t.closePrice))}
+                      {t.beMoved && <div style={{ color: '#ef5350', fontSize: '11px' }} title="含み益がSL幅の50%に達してSLを建値へ移動した">SL→建値</div>}
+                      {t.bbTpBarTime !== undefined && t.bbTpTf !== undefined && (
+                        <div style={{ color: '#26a69a', fontSize: '11px' }} title="2σタッチTPの水準を出した足（直前に確定した足）">
+                          2σ {TIMEFRAMES.find(x => x.sec === t.bbTpTf)?.label}・{fmtVTime(t.bbTpBarTime)}足
+                        </div>
+                      )}
+                    </td>
                     <td style={{ padding: '6px 16px', color: '#555' }}>{fmtDateTime(t.openTime)}</td>
                     <td style={{ padding: '6px 16px', color: '#555' }}>{fmtDateTime(t.closeTime)}</td>
                     <td style={{ padding: '6px 16px', color: '#666' }}>{fmtDuration(t.closeTime - t.openTime)}</td>

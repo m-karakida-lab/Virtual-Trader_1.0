@@ -1,6 +1,6 @@
 import { useRef, useState, useEffect } from 'react';
 import { useTraderStore } from '../store/useTraderStore';
-import type { OrderType, Side } from '../types';
+import { TIMEFRAMES, type OrderType, type Side, type TimeframeSec } from '../types';
 import { pricePrecision } from '../lib/pips';
 import { captureChartAreaCanvas, encodeCanvasFitted } from '../lib/screenshot';
 import { loadOrderPanelPos, saveOrderPanelPos, type PanelPos } from '../lib/orderPanelPos';
@@ -62,6 +62,10 @@ export function OrderPanel() {
   const setDraftPrice = useTraderStore(s => s.setDraftPrice);
   const draftTP       = useTraderStore(s => s.draftTP);
   const setDraftTP    = useTraderStore(s => s.setDraftTP);
+  const draftBbTpTf   = useTraderStore(s => s.draftBbTpTf);
+  const setDraftBbTpTf = useTraderStore(s => s.setDraftBbTpTf);
+  const draftBreakEven = useTraderStore(s => s.draftBreakEven);
+  const setDraftBreakEven = useTraderStore(s => s.setDraftBreakEven);
   const draftSL       = useTraderStore(s => s.draftSL);
   const setDraftSL    = useTraderStore(s => s.setDraftSL);
   const clearDraft    = useTraderStore(s => s.clearDraft);
@@ -303,6 +307,22 @@ export function OrderPanel() {
         >📍</button>
       </div>
 
+      {/* 2σタッチTP: BUYは＋2σ、SELLは−2σに触れたら決済。基準にする時間足を選ぶ（TPと併用可） */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+        <span style={rowLabel}>2σ</span>
+        <select
+          value={draftBbTpTf ?? ''}
+          onChange={e => setDraftBbTpTf(e.target.value === '' ? null : Number(e.target.value) as TimeframeSec)}
+          disabled={!isLoaded}
+          title="BUYは＋2σ、SELLは−2σにタッチしたらTP（直近の確定した足の値）。基準の時間足を選ぶ"
+          style={{ ...inputStyle('#26a69a', '#1a3a35', '100px'), padding: '4px 6px' }}
+        >
+          <option value="">なし</option>
+          {TIMEFRAMES.map(t => <option key={t.sec} value={t.sec}>{t.label}</option>)}
+        </select>
+        <span style={{ color: '#666', fontSize: '12px' }}>タッチでTP</span>
+      </div>
+
       {/* SL */}
       <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
         <span style={rowLabel}>SL</span>
@@ -319,6 +339,13 @@ export function OrderPanel() {
           disabled={!isLoaded}
           style={pickBtn('#ef5350', pickTarget === 'sl', !isLoaded)}
         >📍</button>
+        <label
+          title="含み益がSL幅の50%に達したら、SLを建値へ移動する（SLを設定した時のみ有効）"
+          style={{ display: 'flex', alignItems: 'center', gap: '4px', color: '#888', fontSize: '12px', cursor: 'pointer', whiteSpace: 'nowrap' }}
+        >
+          <input type="checkbox" checked={draftBreakEven} onChange={e => setDraftBreakEven(e.target.checked)} style={{ accentColor: '#ef5350' }} />
+          50%で建値へ
+        </label>
         {(draftPrice !== null || draftTP !== null || draftSL !== null || pickTarget !== null) && (
           <button
             onClick={() => { clearDraft(); setOrderPanelOpen(false); }}
