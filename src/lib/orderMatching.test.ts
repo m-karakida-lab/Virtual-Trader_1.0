@@ -179,3 +179,41 @@ describe('processOrderRange: SLを建値へ（50%）', () => {
     expect(processOrderRange(cs, 0, 1, [], [order], [], 0, 2).positions[0].beMove).toBe(true);
   });
 });
+
+// 約定した足では、約定前後のどちらでTPの値に触れたか足の4本値から分からないので、TPは判定しない（SLは判定する）
+describe('processOrderRange: 約定した足のTP', () => {
+  const limitBuy = (over: Partial<PendingOrder>): PendingOrder => ({ id: 1, side: 'BUY', type: 'limit', price: 99, lots: 1000, ...over });
+
+  it('約定した足の高値がTPを超えていても、その足ではTP決済しない', () => {
+    // 始値102→99で約定→高値102.5はTP(101)より上だが約定前に付いた可能性がある
+    const cs = [bar(0, 102, 102, 102, 102), bar(60, 102, 102.5, 98.8, 99.5)];
+    const r = processOrderRange(cs, 0, 1, [], [limitBuy({ tp: 101 })], [], 0, 7);
+    expect(r.closedTrades).toHaveLength(0);
+    expect(r.positions).toHaveLength(1);
+  });
+
+  it('約定した足でも、SLに触れていればSL決済する', () => {
+    const cs = [bar(0, 102, 102, 102, 102), bar(60, 102, 102.5, 97.5, 98)];
+    const r = processOrderRange(cs, 0, 1, [], [limitBuy({ tp: 101, sl: 98 })], [], 0, 7);
+    expect(r.closedTrades[0].closePrice).toBe(98);
+  });
+
+  it('次の足からはTPを判定する', () => {
+    const cs = [bar(0, 102, 102, 102, 102), bar(60, 102, 102.5, 98.8, 99.5), bar(120, 99.5, 101.5, 99.4, 101)];
+    const r = processOrderRange(cs, 0, 2, [], [limitBuy({ tp: 101 })], [], 0, 7);
+    expect(r.closedTrades[0].closePrice).toBe(101);
+    expect(r.closedTrades[0].closeTime).toBe(120);
+  });
+
+  it('約定した足では2σタッチTPも判定しない', () => {
+    const cs = [bar(0, 102, 102, 102, 102), bar(60, 102, 102.5, 98.8, 99.5)];
+    const r = processOrderRange(cs, 0, 1, [], [limitBuy({ bbTpTf: 3600 })], [], 0, 7, () => ({ price: 101, barTime: 0 }));
+    expect(r.closedTrades).toHaveLength(0);
+  });
+
+  it('既に持っている建玉は、同じ足でTP決済できる', () => {
+    const cs = [bar(0, 100, 100, 100, 100), bar(60, 100, 103, 99.5, 102)];
+    const r = processOrderRange(cs, 0, 1, [pos({ tp: 102 })], [], [], 0, 2);
+    expect(r.closedTrades[0].closePrice).toBe(102);
+  });
+});

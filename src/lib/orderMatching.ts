@@ -23,6 +23,8 @@ export function processOrderRange(
     const c = candles[i];
     if (!c) break;
 
+    // この足で約定した建玉（足の4本値からは、約定前後のどちらでTPの値に触れたか分からない）
+    const filledNow = new Set<number>();
     if (pendingOrders.length > 0) {
       const stillPending: PendingOrder[] = [];
       for (const order of pendingOrders) {
@@ -31,6 +33,7 @@ export function processOrderRange(
             id: nextId, side: order.side, openPrice: order.price,
             lots: order.lots, openTime: c.time, tp: order.tp, sl: order.sl, bbTpTf: order.bbTpTf, beMove: order.beMove, rrImage: order.rrImage,
           }];
+          filledNow.add(nextId);
           nextId += 1;
           changed = true;
         } else {
@@ -48,20 +51,22 @@ export function processOrderRange(
         // 2σタッチTP: 利益側になる水準（BUYは建値より上、SELLは下）の時だけ有効
         let bandTp: number | undefined;
         let bandBarTime: number | undefined;
-        if (pos.bbTpTf !== undefined && bbLevel) {
+        // 約定した足ではTP（価格・2σ）を判定しない。SLは判定する（不利側に倒す）
+        const canTp = !filledNow.has(pos.id);
+        if (canTp && pos.bbTpTf !== undefined && bbLevel) {
           const lv = bbLevel(pos.bbTpTf, pos.side, c.time);
           if (lv !== undefined && (pos.side === 'BUY' ? lv.price > pos.openPrice : lv.price < pos.openPrice)) { bandTp = lv.price; bandBarTime = lv.barTime; }
         }
         if (pos.side === 'BUY') {
           if (pos.sl !== undefined && c.low <= pos.sl) exitPrice = pos.sl;
           else {
-            const hits = [pos.tp, bandTp].filter((v): v is number => v !== undefined && c.high >= v);
+            const hits = [canTp ? pos.tp : undefined, bandTp].filter((v): v is number => v !== undefined && c.high >= v);
             if (hits.length > 0) exitPrice = Math.min(...hits); // 先に届くのは低い方
           }
         } else {
           if (pos.sl !== undefined && c.high >= pos.sl) exitPrice = pos.sl;
           else {
-            const hits = [pos.tp, bandTp].filter((v): v is number => v !== undefined && c.low <= v);
+            const hits = [canTp ? pos.tp : undefined, bandTp].filter((v): v is number => v !== undefined && c.low <= v);
             if (hits.length > 0) exitPrice = Math.max(...hits);
           }
         }
@@ -78,7 +83,7 @@ export function processOrderRange(
           changed = true;
         } else {
           // 含み益がSL幅の50%に達したら、SLを建値へ移す（次の足から有効。同じ足内の前後関係は不明なため）
-          if (pos.beMove && pos.slOrig === undefined && pos.sl !== undefined) {
+          if (canTp && pos.beMove && pos.slOrig === undefined && pos.sl !== undefined) {
             const half = (pos.openPrice - pos.sl) / 2; // BUY: 正、SELL: 負
             const hit = pos.side === 'BUY'
               ? half > 0 && c.high >= pos.openPrice + half
