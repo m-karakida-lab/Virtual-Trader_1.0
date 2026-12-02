@@ -91,6 +91,10 @@ export function useViewRangeCommands(
           const span = newRange.to - newRange.from;
           const idx = indexAtOrBefore(cs, centerTime);
           ts.setVisibleLogicalRange({ from: idx - span / 2, to: idx + span / 2 });
+          // 次の追従（1コマ進む等）がリセット前の古いズーム幅を使わないよう、設定した値から直接
+          // アンカーを決める（setVisibleLogicalRange直後の読み取りは不安定なので読み直さない）
+          const lastIdx = effectiveCursorRef.current;
+          if (lastIdx >= 0) followAnchorRef.current = { span, offset: idx + span / 2 - lastIdx };
         }
       }
       raf2 = requestAnimationFrame(syncAllOverlays);
