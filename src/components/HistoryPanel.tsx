@@ -585,6 +585,10 @@ export function HistoryPanel() {
                   <StatRow label="平均MAE（最大含み損）" value={nn(excursionSummary.avgMaePips, v => `${v.toFixed(1)}pips`)} />
                   <StatRow label="平均MFE（最大含み益）" value={nn(excursionSummary.avgMfePips, v => `${v.toFixed(1)}pips`)} />
                 </StatGroup>
+                <StatGroup title="引分（建値撤退）の保有中の伸び">
+                  <StatRow label="平均MFE" value={nn(excursionSummary.avgMfePipsForDraws, v => `${v.toFixed(1)}pips（${excursionSummary.drawMfeCount}件）`)} />
+                  <StatRow label="TPまでの距離に対する平均MFE" value={nn(excursionSummary.avgMfeTpPctForDraws, v => `${v.toFixed(0)}%（TP設定の${excursionSummary.drawMfeTpCount}件）`)} />
+                </StatGroup>
                 <StatGroup title="負けトレードの損切り後（24h以内）">
                   <StatRow label="平均の戻り幅" value={nn(excursionSummary.avgPostCloseFavPipsForLosses, v => `${v.toFixed(1)}pips`)} />
                   <StatRow label="建値以上まで戻った割合" value={nn(excursionSummary.recoveredWithin24hPct, v => `${v.toFixed(0)}%`)} />

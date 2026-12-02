@@ -139,6 +139,8 @@ export function buildAiAnalysisMarkdown(params: {
     p('');
     p(`- 平均MAE（最大含み損）: ${nn(exSummary.avgMaePips, v => v.toFixed(1) + 'pips')}`);
     p(`- 平均MFE（最大含み益）: ${nn(exSummary.avgMfePips, v => v.toFixed(1) + 'pips')}`);
+    p(`- 引分（建値撤退）の平均MFE: ${nn(exSummary.avgMfePipsForDraws, v => v.toFixed(1) + 'pips')}（${exSummary.drawMfeCount}件）`);
+    p(`- 引分（建値撤退）の、TPまでの距離に対する平均MFE: ${nn(exSummary.avgMfeTpPctForDraws, v => v.toFixed(0) + '%')}（TP設定の${exSummary.drawMfeTpCount}件）`);
     p(`- 負けトレードの損切り後24h以内の平均の戻り幅: ${nn(exSummary.avgPostCloseFavPipsForLosses, v => v.toFixed(1) + 'pips')}`);
     p(`- 負けトレードのうち損切り後24h以内に建値以上まで戻った割合: ${nn(exSummary.recoveredWithin24hPct, v => v.toFixed(0) + '%')}`);
     p('');

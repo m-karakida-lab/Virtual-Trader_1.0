@@ -111,6 +111,12 @@ export interface ExcursionSummary {
   // ノイズに狩られただけ」だった疑いが強い。低いほど「素直に逆行を続けた＝適切な損切り」
   recoveredWithin24hPct: number | null;
   avgPostCloseFavPipsForLosses: number | null;
+  // 引分（損益ちょうど0＝建値撤退）のトレードだけの平均MFE。「建値に戻される前に、どこまで伸びていたか」
+  drawMfeCount: number;
+  avgMfePipsForDraws: number | null;
+  // 同、TPまでの距離に対する割合（TPを設定していた引分だけが対象）
+  drawMfeTpCount: number;
+  avgMfeTpPctForDraws: number | null;
 }
 
 export function summarizeExcursions(trades: ClosedTrade[], excursions: Map<number, TradeExcursion>): ExcursionSummary {
@@ -130,5 +136,17 @@ export function summarizeExcursions(trades: ClosedTrade[], excursions: Map<numbe
   const favVals = losses.map(x => x.e!.post24hFavPips!);
   const avgPostCloseFavPipsForLosses = favVals.length > 0 ? favVals.reduce((s, v) => s + v, 0) / favVals.length : null;
 
-  return { avgMaePips, avgMfePips, recoveredWithin24hPct, avgPostCloseFavPipsForLosses };
+  const draws = withExcursion.filter(x => x.t.pnl === 0 && x.e!.mfePips !== null);
+  const drawMfe = draws.map(x => x.e!.mfePips!);
+  const avgMfePipsForDraws = drawMfe.length > 0 ? drawMfe.reduce((s, v) => s + v, 0) / drawMfe.length : null;
+  const drawTpPct = draws
+    .filter(x => x.t.tp !== undefined && x.t.tp !== x.t.openPrice)
+    .map(x => (x.e!.mfePips! / (Math.abs(x.t.tp! - x.t.openPrice) / inferPipSize(x.t.openPrice))) * 100);
+  const avgMfeTpPctForDraws = drawTpPct.length > 0 ? drawTpPct.reduce((s, v) => s + v, 0) / drawTpPct.length : null;
+
+  return {
+    avgMaePips, avgMfePips, recoveredWithin24hPct, avgPostCloseFavPipsForLosses,
+    drawMfeCount: drawMfe.length, avgMfePipsForDraws,
+    drawMfeTpCount: drawTpPct.length, avgMfeTpPctForDraws,
+  };
 }
