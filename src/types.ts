@@ -58,6 +58,8 @@ export interface ClosedTrade {
   memo?: string;
   // 発注時のR:R表示のキャプチャ（JPEG data URL、TP/SLを入れて発注した取引のみ）。vtdにも保存される
   rrImage?: string;
+  // 決済からメイン足20本進んだ時点のチャート領域のキャプチャ（その後どうなったか）。再生で到達した時だけ付く。vtdにも保存される
+  followImage?: string;
 }
 
 // 表示時間軸（秒）。月足は暦月ごとに日数が違うため厳密な秒数ではなく、

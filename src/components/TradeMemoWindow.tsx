@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { FOLLOW_BARS } from '../lib/useExitCapture';
 import { useTraderStore } from '../store/useTraderStore';
 import { TIMEFRAMES } from '../types';
 import { fmtDuration, tradePips } from '../lib/tradeFormat';
@@ -30,8 +31,8 @@ export function TradeMemoWindow() {
   const mainTimeframeSec = useTraderStore(s => s.timeframeSec);
   const quad3Timeframes = useTraderStore(s => s.quad3Timeframes);
   const quad4Timeframes = useTraderStore(s => s.quad4Timeframes);
-  const [zoomed, setZoomed] = useState(false);
-  useEffect(() => setZoomed(false), [memoTradeId]);
+  const [zoomed, setZoomed] = useState<{ label: string; src: string } | null>(null);
+  useEffect(() => setZoomed(null), [memoTradeId]);
   const insertRef = useRef<((text: string) => void) | null>(null);
   const trade = memoTradeId === null ? undefined : closedTrades.find(t => t.id === memoTradeId);
 
@@ -135,22 +136,22 @@ export function TradeMemoWindow() {
         >×</button>
         </span>
       </div>
-      {trade.rrImage && (
+      {([['エントリー時の画像', trade.rrImage], [`決済${FOLLOW_BARS}足後の画像`, trade.followImage]] as const).map(([label, img]) => img && (
         // メールの添付ファイルのように、画像があることだけを文字で示す。クリックで拡大表示
-        <div style={{ flexShrink: 0, padding: '4px 10px', borderBottom: '1px solid #2a2a2a', backgroundColor: '#161616', fontSize: '12px' }}>
+        <div key={label} style={{ flexShrink: 0, padding: '4px 10px', borderBottom: '1px solid #2a2a2a', backgroundColor: '#161616', fontSize: '12px' }}>
           <span
-            onClick={() => setZoomed(true)}
+            onClick={() => setZoomed({ label, src: img })}
             title="クリックで画像を表示"
             style={{ color: '#64b5f6', cursor: 'pointer', textDecoration: 'underline' }}
-          >📎 発注時のR:R画像（{Math.round(((trade.rrImage.length - trade.rrImage.indexOf(',') - 1) * 0.75) / 1024)}KB）</span>
+          >📎 {label}（{Math.round(((img.length - img.indexOf(',') - 1) * 0.75) / 1024)}KB）</span>
         </div>
-      )}
-      {zoomed && trade.rrImage && (
+      ))}
+      {zoomed && (
         <div
-          onClick={() => setZoomed(false)}
+          onClick={() => setZoomed(null)}
           style={{ position: 'fixed', inset: 0, zIndex: 120, backgroundColor: 'rgba(0,0,0,0.85)', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'zoom-out' }}
         >
-          <img src={trade.rrImage} alt="発注時のR:R" style={{ maxWidth: '95vw', maxHeight: '95vh', objectFit: 'contain' }} />
+          <img src={zoomed.src} alt={zoomed.label} style={{ maxWidth: '95vw', maxHeight: '95vh', objectFit: 'contain' }} />
         </div>
       )}
       <MemoEditor key={trade.id} value={trade.memo ?? ''} onCommit={v => setTradeMemo(trade.id, v)} insertRef={insertRef} />

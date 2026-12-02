@@ -9,6 +9,7 @@ import { OrderPanel } from './components/OrderPanel';
 import { TradeMemoWindow } from './components/TradeMemoWindow';
 import { useTraderStore } from './store/useTraderStore';
 import { initDuckDB } from './lib/duckdb';
+import { useExitCapture } from './lib/useExitCapture';
 
 // 4画面レイアウトの枠位置は固定（左上・左下・右上・右下）。各枠に表示する時間軸は
 // ユーザーが選べる（store.quad4Timeframes、インデックスがこの配列の並びに対応）
@@ -33,6 +34,7 @@ const THREE_POSITIONS_TOP: { row: string; col: string }[] = [
 ];
 
 export default function App() {
+  useExitCapture();
   const error      = useTraderStore(s => s.error);
   const clearError = useTraderStore(s => s.clearError);
   const isLoaded   = useTraderStore(s => s.isLoaded);

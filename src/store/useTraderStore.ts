@@ -551,6 +551,9 @@ interface TraderState {
   jumpSyncTo: (sourceId: string, time: number) => void;
   submitOrder: (side: Side, rrImage?: string) => boolean;
   // 発注後に裏で作った画像を、その取引（建玉/未約定注文/決済済み）へ後から付ける
+  closedIdQueue: number[]; // 決済した取引IDの待ち行列（useExitCaptureが消費して「20足後」の撮影待ちへ移す）
+  attachFollowImage: (ids: number[], image: string) => void;
+  consumeClosedIdQueue: () => number[];
   attachRrImage: (target: { kind: 'position' | 'order'; id: number }, image: string) => void; // 成立したらtrue（発注パネルを閉じる判断に使う）
   cancelOrder: (id: number) => void;
   updateOrderPrice: (id: number, price: number) => void;
@@ -1118,6 +1121,7 @@ export const useTraderStore = create<TraderState>((set, get) => ({
         ...(result.changed ? {
           positions: result.positions, pendingOrders: result.pendingOrders,
           closedTrades: result.closedTrades, balance: result.balance, nextId: result.nextId,
+          closedIdQueue: [...get().closedIdQueue, ...result.closedTrades.slice(closedTrades.length).map(t => t.id)],
         } : {}),
       });
       return true;
@@ -1179,6 +1183,7 @@ export const useTraderStore = create<TraderState>((set, get) => ({
       ...(result?.changed ? {
         positions: result.positions, pendingOrders: result.pendingOrders,
         closedTrades: result.closedTrades, balance: result.balance, nextId: result.nextId,
+        closedIdQueue: [...s.closedIdQueue, ...result.closedTrades.slice(closedTrades.length).map(t => t.id)],
       } : {}),
     }));
   },
@@ -1193,7 +1198,7 @@ export const useTraderStore = create<TraderState>((set, get) => ({
     const { initialBalance } = get();
     set({
       balance: initialBalance, positions: [], pendingOrders: [], nextOrderId: 1,
-      closedTrades: [], nextId: 1, isPlaying: false,
+      closedTrades: [], nextId: 1, isPlaying: false, closedIdQueue: [],
     });
   },
 
@@ -1250,6 +1255,16 @@ export const useTraderStore = create<TraderState>((set, get) => ({
   jumpSyncTo: (sourceId: string, time: number) => set(s => ({
     isJumpSync: false, jumpSyncSourceId: sourceId, jumpSyncTarget: time, jumpSyncSignal: s.jumpSyncSignal + 1,
   })),
+
+  closedIdQueue: [],
+  attachFollowImage: (ids, image) => set(s => ({
+    closedTrades: s.closedTrades.map(t => ids.includes(t.id) ? { ...t, followImage: image } : t),
+  })),
+  consumeClosedIdQueue: () => {
+    const ids = get().closedIdQueue;
+    if (ids.length > 0) set({ closedIdQueue: [] });
+    return ids;
+  },
 
   attachRrImage: ({ kind, id }, image) => set(s => kind === 'order'
     ? { pendingOrders: s.pendingOrders.map(o => o.id === id ? { ...o, rrImage: image } : o) }
@@ -1393,6 +1408,7 @@ export const useTraderStore = create<TraderState>((set, get) => ({
         openTime: pos.openTime, closeTime: c.time, lots: pos.lots, pnl,
         tp: pos.tp, sl: pos.slOrig ?? pos.sl, beMoved: pos.slOrig !== undefined ? true : undefined, rrImage: pos.rrImage,
       }],
+      closedIdQueue: [...get().closedIdQueue, pos.id],
     });
   },
 
@@ -1410,7 +1426,7 @@ export const useTraderStore = create<TraderState>((set, get) => ({
       };
     });
     const totalPnl = newTrades.reduce((sum, t) => sum + t.pnl, 0);
-    set({ balance: balance + totalPnl, positions: [], closedTrades: [...closedTrades, ...newTrades] });
+    set({ balance: balance + totalPnl, positions: [], closedTrades: [...closedTrades, ...newTrades], closedIdQueue: [...get().closedIdQueue, ...newTrades.map(t => t.id)] });
   },
 
   setLots: (lots: number) => set({ lots }),
@@ -1892,6 +1908,7 @@ export const useTraderStore = create<TraderState>((set, get) => ({
       ...(result.changed ? {
         positions: result.positions, pendingOrders: result.pendingOrders,
         closedTrades: result.closedTrades, balance: result.balance, nextId: result.nextId,
+        closedIdQueue: [...get().closedIdQueue, ...result.closedTrades.slice(closedTrades.length).map(t => t.id)],
       } : {}),
     });
   },

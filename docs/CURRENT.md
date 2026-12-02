@@ -67,7 +67,8 @@
 - トレードマーカー: 下部専用行の「#N」タグ（採番は取引履歴の#と同じcloseTime昇順）。クリックで取引履歴の該当行へ、右クリックでトレード日誌メモ窓を開く
 - 取引履歴パネル: エクイティカーブ・指標・方向別/セッション別/曜日別/保有期間帯別分析・取引一覧（行クリックでエントリー時点へ移動）。MAE/MFE・決済後12h/24hの値動き（`tradeExcursion.ts`）
 - トレード日誌: 取引一覧の行頭アイコン／チャートの#Nタグ右クリックでメモ窓（`TradeMemoWindow.tsx`、`fixed`・z110）。自由テキスト（`ClosedTrade.memo`、.vtd保存）。ヘッダーのドラッグで移動、左・右・下の辺と下の角でリサイズ（自前ハンドル）、位置・大きさは`vt:tradeMemoWin`。保存はblur/閉じる/別取引切替時（打鍵ごとだと集計が再計算される）。ヘッダーはpips・保有期間、「テンプレ」で表示中パネルの時間足見出し（■1D等）を挿入。AIエクスポートには未反映
-- R:R画像: TP/SL付きで発注すると、その時のチャート領域を`rrImage`としてPosition/PendingOrder/ClosedTradeへ引き継ぐ（.vtd保存）。メモ窓上部の「📎 発注時のR:R画像（NNKB）」クリックで拡大。生成は`lib/screenshot.ts`（ADR 005）: `captureChartAreaCanvas`（canvasを直接重ね、DOMだけhtml-to-image）→`encodeCanvasFitted`（WebP・100KB以内に品質を二分探索）。符号化は発注後に裏で行い`attachRrImage`で付与
+- R:R画像: TP/SL付きで発注すると、その時のチャート領域を`rrImage`としてPosition/PendingOrder/ClosedTradeへ引き継ぐ（.vtd保存）。メモ窓上部の「📎 エントリー時の画像（NNKB）」クリックで拡大。生成は`lib/screenshot.ts`（ADR 005）: `captureChartAreaCanvas`（canvasを直接重ね、DOMだけhtml-to-image）→`encodeCanvasFitted`（WebP・100KB以内に品質を二分探索）。符号化は発注後に裏で行い`attachRrImage`で付与
+- 決済20足後の画像: 決済（自動・手動）した取引へ`ClosedTrade.followImage`を付ける。ストアが決済時に`closedIdQueue`へ積み、`lib/useExitCapture.ts`（Appで使用）が決済からメイン足`FOLLOW_BARS`(20)本進んだ時点で、発注時と同じ関数で撮り`attachFollowImage`で付与（再生で到達した時だけ。同時に対象になった取引は1枚を共有。待ちはメモリ上のみで再読込・リセットで消える。飛び越した時は到達時点の画面）。メモ窓に「📎 エントリー時の画像」「📎 決済20足後の画像」を出す
 - 「📊 AI分析用エクスポート」（`aiExport.ts`）: 前提説明＋指標＋全取引をMarkdownで書き出し
 - 曜日別・保有期間帯別は試験的指標（`HOLD_BUCKETS`/`WEEKDAY_LABELS`、不要なら削除）
 
@@ -80,7 +81,7 @@
 Candle       { time(Unix秒,UTC), open, high, low, close }
 Position     { id, side:'BUY'|'SELL', openPrice, lots, openTime, tp?, sl?, rrImage? }
 PendingOrder { id, side, type:'limit'|'stop', price, lots, tp?, sl?, rrImage? }
-ClosedTrade  { id, side, openPrice, closePrice, openTime, closeTime, lots, pnl, tp?, sl?, memo?, rrImage? }  // tp/slは旧データに無い。memo=トレード日誌、rrImage=発注時R:R画像(data URL)。どちらもvtdに保存
+ClosedTrade  { id, side, openPrice, closePrice, openTime, closeTime, lots, pnl, tp?, sl?, memo?, rrImage?, followImage? }  // tp/slは旧データに無い。memo=トレード日誌、rrImage=発注時R:R画像・followImage=決済20足後画像(data URL)。いずれもvtdに保存
 DrawnLine    { id, price, color, dash:LineDash, width:1|2|3|4 }
 DrawnVLine   { id, time, color, dash, width }
 DrawnRect / DrawnTrendLine / DrawnArrow { id, time1, price1, time2, price2, color, dash, width }
