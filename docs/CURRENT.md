@@ -65,7 +65,11 @@
 - ロット: 固定 or リスク%（既定3%）。R:Rプレビュー、📍クリック取得/ドラッグで価格調整、「クリア」で価格/TP/SL一括消去して発注パネルも閉じる
 - 複数ポジション、個別/全決済。建玉のエントリー価格ライン、TP/SLラインにpips表示
 - トレードマーカー: 下部専用行の「#N」タグ（採番は取引履歴の#と同じcloseTime昇順）。クリックで取引履歴の該当行へ、右クリックでトレード日誌メモ窓を開く
-- 取引履歴パネル: エクイティカーブ・指標・方向別/セッション別/曜日別/保有期間帯別分析・取引一覧（行クリックでエントリー時点へ移動）。MAE/MFE・決済後12h/24hの値動き（`tradeExcursion.ts`）
+- 取引履歴パネル（`HistoryPanel.tsx`。集計は`tradeStats.ts`の純粋関数、AIエクスポートにも同じ指標が出る）:
+  - 指標: エクイティカーブ・リスク/パフォーマンス指標。勝ち/負け/引分（pnlちょうど0＝建値撤退）の件数、勝率・損失率・引分率、負けていない割合（勝ち＋引分）
+  - 区分別: 方向別（`directionStats`）・SL幅別（`slWidthSummary`。SL幅＝エントリーと元のSLの距離、境界`SL_WIDTH_SPLIT_PIPS`=35pips）・セッション別・曜日別・保有期間帯別
+  - 保有中の振れ幅（`tradeExcursion.ts`、1分足から事後計算）: MAE/MFE、決済後12h/24hの値動き、引分だけの平均MFE（pipsとTP距離に対する%、`summarizeExcursions`）、平均MAE/SL・MFE/SL（SL幅＝1.0RのR倍数、SL設定ありの分）
+  - 取引一覧: SL幅の列あり。行クリックでエントリー時点へ移動
 - トレード日誌: 取引一覧の行頭アイコン／チャートの#Nタグ右クリックでメモ窓（`TradeMemoWindow.tsx`、`fixed`・z110）。自由テキスト（`ClosedTrade.memo`、.vtd保存）。ヘッダーのドラッグで移動、左・右・下の辺と下の角でリサイズ（自前ハンドル）、位置・大きさは`vt:tradeMemoWin`。保存はblur/閉じる/別取引切替時（打鍵ごとだと集計が再計算される）。ヘッダーはpips・保有期間、「テンプレ」で表示中パネルの時間足見出し（■1D等）を挿入。AIエクスポートには未反映
 - R:R画像: TP/SL付きで発注すると、その時のチャート領域を`rrImage`としてPosition/PendingOrder/ClosedTradeへ引き継ぐ（.vtd保存）。メモ窓上部の「📎 エントリー時の画像（NNKB）」クリックで拡大。生成は`lib/screenshot.ts`（ADR 005）: `captureChartAreaCanvas`（canvasを直接重ね、DOMだけhtml-to-image）→`encodeCanvasFitted`（WebP・100KB以内に品質を二分探索）。符号化は発注後に裏で行い`attachRrImage`で付与
 - 決済20足後の画像: 決済（自動・手動）した取引へ`ClosedTrade.followImage`を付ける。ストアが決済時に`closedIdQueue`へ積み、`lib/useExitCapture.ts`（Appで使用）が決済からメイン足`FOLLOW_BARS`(20)本進んだ時点で、発注時と同じ関数で撮り`attachFollowImage`で付与（再生で到達した時だけ。同時に対象になった取引は1枚を共有。待ちはメモリ上のみで再読込・リセットで消える。飛び越した時は到達時点の画面）。メモ窓に「📎 エントリー時の画像」「📎 決済20足後の画像」を出す
