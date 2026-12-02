@@ -109,24 +109,29 @@ function StatGroup({ title, children }: { title: string; children: React.ReactNo
 // 2つの内訳（勝敗・ロング/ショート等）を横棒1本で示す簡易チャート。
 // 件数・金額どちらでも使えるよう「表示用ラベル文字列」を呼び出し側で作って渡す
 function SplitBar({
-  aLabel, aValue, aColor, bLabel, bValue, bColor,
+  aLabel, aValue, aColor, bLabel, bValue, bColor, cLabel, cValue, cColor,
 }: {
   aLabel: string; aValue: number; aColor: string;
   bLabel: string; bValue: number; bColor: string;
+  // 中央の第3区分（あれば a・c・b の順に並べる。勝ち・引分・負けなど）
+  cLabel?: string; cValue?: number; cColor?: string;
 }) {
-  const total = aValue + bValue;
-  const aPct = total > 0 ? (aValue / total) * 100 : 50;
+  const cv = cLabel !== undefined ? (cValue ?? 0) : 0;
+  const total = aValue + bValue + cv;
+  const pct = (v: number) => (total > 0 ? (v / total) * 100 : 0);
   return (
     <div>
       <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px', marginBottom: '4px' }}>
         <span style={{ color: aColor, fontWeight: 700 }}>{aLabel}</span>
+        {cLabel !== undefined && <span style={{ color: cColor, fontWeight: 700 }}>{cLabel}</span>}
         <span style={{ color: bColor, fontWeight: 700 }}>{bLabel}</span>
       </div>
       <div style={{ height: '10px', borderRadius: '5px', overflow: 'hidden', display: 'flex', backgroundColor: '#1a1a1a' }}>
         {total > 0 ? (
           <>
-            <div style={{ width: `${aPct}%`, backgroundColor: aColor }} />
-            <div style={{ width: `${100 - aPct}%`, backgroundColor: bColor }} />
+            <div style={{ width: `${pct(aValue)}%`, backgroundColor: aColor }} />
+            {cLabel !== undefined && <div style={{ width: `${pct(cv)}%`, backgroundColor: cColor }} />}
+            <div style={{ width: `${pct(bValue)}%`, backgroundColor: bColor }} />
           </>
         ) : null}
       </div>
@@ -170,10 +175,12 @@ function DirectionalPnlBar({ longPnl, shortPnl, sym }: { longPnl: number; shortP
 }
 
 interface PerformanceStats {
-  total: number; wins: number; losses: number;
+  total: number; wins: number; losses: number; draws: number;
   longCount: number; shortCount: number;
   longPnl: number; shortPnl: number;
 }
+
+const pctOf = (n: number, total: number) => (total > 0 ? `${((n / total) * 100).toFixed(1)}%` : '—');
 
 function computeStats(trades: ClosedTrade[]): PerformanceStats {
   let wins = 0, losses = 0, longCount = 0, shortCount = 0, longPnl = 0, shortPnl = 0;
@@ -181,7 +188,7 @@ function computeStats(trades: ClosedTrade[]): PerformanceStats {
     if (t.pnl > 0) wins++; else if (t.pnl < 0) losses++;
     if (t.side === 'BUY') { longCount++; longPnl += t.pnl; } else { shortCount++; shortPnl += t.pnl; }
   }
-  return { total: trades.length, wins, losses, longCount, shortCount, longPnl, shortPnl };
+  return { total: trades.length, wins, losses, draws: trades.length - wins - losses, longCount, shortCount, longPnl, shortPnl };
 }
 
 function fmtDateTime(sec: number): string {
@@ -465,6 +472,7 @@ export function HistoryPanel() {
                 <StatRow label="合計トレード" value={`${rs.totalTrades}`} />
                 <StatRow label="勝ちトレード" value={`${rs.winCount}`} />
                 <StatRow label="負けトレード" value={`${rs.lossCount}`} />
+                <StatRow label="引分トレード（建値撤退）" value={`${rs.drawCount}`} />
                 <StatRow label="最大連続利益トレード数" value={`${rs.maxConsecutiveWins}`} />
                 <StatRow label="最大連続損失トレード数" value={`${rs.maxConsecutiveLosses}`} />
                 <StatRow label="週平均トレード数" value={nn(rs.avgTradesPerWeek, v => v.toFixed(1))} />
@@ -485,8 +493,8 @@ export function HistoryPanel() {
 
               <StatGroup title="その他">
                 <StatRow label="最大ロット" value={rs.maxLots.toLocaleString()} />
-                <StatRow label="勝率" value={nn(rs.winRatePct, v => fmtPct(v))} />
-                <StatRow label="損失率" value={nn(rs.lossRatePct, v => fmtPct(v))} />
+                <StatRow label="勝率 / 損失率 / 引分率" value={rs.winRatePct === null ? '—' : `${fmtPct(rs.winRatePct)} / ${fmtPct(rs.lossRatePct ?? 0)} / ${fmtPct(rs.drawRatePct ?? 0)}`} />
+                <StatRow label="負けていない割合（勝ち＋引分）" value={nn(rs.noLossRatePct, v => fmtPct(v))} />
                 <StatRow label="平均リスクリワード比" value={rs.avgPlannedRR === null ? '—' : `1 : ${rs.avgPlannedRR.toFixed(2)}（${rs.rrSetCount}件）`} />
               </StatGroup>
             </div>
@@ -506,9 +514,13 @@ export function HistoryPanel() {
             <div style={{ border: '1px solid #1e1e1e', borderRadius: '4px', padding: '10px 12px' }}>
               <div style={{ color: '#666', fontSize: '12px', marginBottom: '8px' }}>総取引数 {stats.total}</div>
               <SplitBar
-                aLabel={`勝ち ${stats.wins}`} aValue={stats.wins} aColor="#26a69a"
-                bLabel={`負け ${stats.losses}`} bValue={stats.losses} bColor="#ef5350"
+                aLabel={`勝ち ${stats.wins}（${pctOf(stats.wins, stats.total)}）`} aValue={stats.wins} aColor="#26a69a"
+                cLabel={`引分 ${stats.draws}（${pctOf(stats.draws, stats.total)}）`} cValue={stats.draws} cColor="#9aa0a6"
+                bLabel={`負け ${stats.losses}（${pctOf(stats.losses, stats.total)}）`} bValue={stats.losses} bColor="#ef5350"
               />
+              <div style={{ color: '#666', fontSize: '11px', marginTop: '6px' }}>
+                負けていない割合 {pctOf(stats.wins + stats.draws, stats.total)}（勝ち＋引分）
+              </div>
             </div>
 
             <div style={{ border: '1px solid #1e1e1e', borderRadius: '4px', padding: '10px 12px' }}>

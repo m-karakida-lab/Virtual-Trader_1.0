@@ -55,6 +55,7 @@ export interface TradeStats {
   totalTrades: number;
   winCount: number;
   lossCount: number;
+  drawCount: number; // 損益ちょうど0（建値撤退）
   maxConsecutiveWins: number;
   maxConsecutiveLosses: number;
   avgTradesPerWeek: number | null;
@@ -75,6 +76,8 @@ export interface TradeStats {
   maxLots: number;
   winRatePct: number | null;
   lossRatePct: number | null;
+  drawRatePct: number | null;   // 引分（建値撤退）率。勝率＋損失率＋引分率＝100%
+  noLossRatePct: number | null; // 負けていない割合（勝率＋引分率）
   avgPlannedRR: number | null; // エントリー時点のリスクリワード比の平均（TP/SL両方設定済みのトレードのみ対象）
   rrSetCount: number; // TP/SLが両方とも設定されていたトレード数（分母。avgPlannedRRの根拠件数として表示用）
 
@@ -87,6 +90,7 @@ export interface TradeStats {
 
   // 保有期間帯別分析: デイトレ〜スイングのどの帯で取引しているか・その帯の勝率感を掴む用
   byHoldBucket: { key: string; label: string; count: number; pnl: number }[];
+
 }
 
 export function computeTradeStats(trades: ClosedTrade[], initialBalance: number): TradeStats {
@@ -97,6 +101,7 @@ export function computeTradeStats(trades: ClosedTrade[], initialBalance: number)
   const losses = sorted.filter(t => t.pnl < 0);
   const winCount = wins.length;
   const lossCount = losses.length;
+  const drawCount = totalTrades - winCount - lossCount;
 
   const netProfit = sorted.reduce((s, t) => s + t.pnl, 0);
   const grossProfit = wins.reduce((s, t) => s + t.pnl, 0);
@@ -150,6 +155,8 @@ export function computeTradeStats(trades: ClosedTrade[], initialBalance: number)
 
   const winRatePct = totalTrades > 0 ? (winCount / totalTrades) * 100 : null;
   const lossRatePct = totalTrades > 0 ? (lossCount / totalTrades) * 100 : null;
+  const drawRatePct = totalTrades > 0 ? (drawCount / totalTrades) * 100 : null;
+  const noLossRatePct = totalTrades > 0 ? ((winCount + drawCount) / totalTrades) * 100 : null;
 
   // 保有期間（決済-建玉）。勝ち/負けで平均が大きく違う場合、「勝ちを伸ばせず負けを長引かせて
   // いないか」等の気づきに繋がる想定
@@ -197,10 +204,10 @@ export function computeTradeStats(trades: ClosedTrade[], initialBalance: number)
   return {
     netProfit, avgTradePnl, grossProfit, grossLoss, avgMonthlyProfit, avgWin, avgLoss,
     maxDrawdown, profitFactor, returnPct,
-    totalTrades, winCount, lossCount, maxConsecutiveWins, maxConsecutiveLosses,
+    totalTrades, winCount, lossCount, drawCount, maxConsecutiveWins, maxConsecutiveLosses,
     avgTradesPerWeek, avgTradesPerMonth, avgWinsPerMonth, avgLossesPerMonth, largestWin, largestLoss,
     elapsedDays, elapsedMonths, avgHoldSec, avgHoldWinSec, avgHoldLossSec,
-    maxLots, winRatePct, lossRatePct, avgPlannedRR, rrSetCount,
+    maxLots, winRatePct, lossRatePct, drawRatePct, noLossRatePct, avgPlannedRR, rrSetCount,
     bySession, byWeekday, byHoldBucket,
   };
 }

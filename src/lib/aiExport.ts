@@ -82,7 +82,7 @@ export function buildAiAnalysisMarkdown(params: {
   p('');
   p(`- 初期残高: ${sym}${Math.round(initialBalance).toLocaleString('ja-JP')}`);
   p(`- 現在残高: ${sym}${Math.round(balance).toLocaleString('ja-JP')}`);
-  p(`- 総取引数: ${rs.totalTrades}（勝ち ${rs.winCount} / 負け ${rs.lossCount}）`);
+  p(`- 総取引数: ${rs.totalTrades}（勝ち ${rs.winCount} / 負け ${rs.lossCount} / 引分 ${rs.drawCount}）`);
   p('');
 
   p('## 集計指標');
@@ -102,7 +102,8 @@ export function buildAiAnalysisMarkdown(params: {
   p(`- 週平均トレード数: ${nn(rs.avgTradesPerWeek, v => v.toFixed(1))}`);
   p(`- 月平均トレード数: ${nn(rs.avgTradesPerMonth, v => v.toFixed(1))}`);
   p(`- 1トレードの最大利益 / 最大損失: ${sym}${Math.round(rs.largestWin).toLocaleString('ja-JP')} / ${sym}${Math.round(Math.abs(rs.largestLoss)).toLocaleString('ja-JP')}`);
-  p(`- 勝率 / 損失率: ${nn(rs.winRatePct, v => v.toFixed(1) + '%')} / ${nn(rs.lossRatePct, v => v.toFixed(1) + '%')}`);
+  p(`- 勝率 / 損失率 / 引分（建値撤退）率: ${nn(rs.winRatePct, v => v.toFixed(1) + '%')} / ${nn(rs.lossRatePct, v => v.toFixed(1) + '%')} / ${nn(rs.drawRatePct, v => v.toFixed(1) + '%')}`);
+  p(`- 負けていない割合（勝率＋引分率）: ${nn(rs.noLossRatePct, v => v.toFixed(1) + '%')}`);
   p(`- 平均リスクリワード比: ${rs.avgPlannedRR === null ? 'なし' : `1 : ${rs.avgPlannedRR.toFixed(2)}（TP/SL両方設定済みの${rs.rrSetCount}件が対象）`}`);
   p('');
   p('### 保有期間');
@@ -159,7 +160,7 @@ export function buildAiAnalysisMarkdown(params: {
       ? ` ${nn(ex?.maePips ?? null, v => v.toFixed(1))} | ${nn(ex?.mfePips ?? null, v => v.toFixed(1))} | ${nn(ex?.post12hFavPips ?? null, v => v.toFixed(1))} | ${nn(ex?.post24hFavPips ?? null, v => v.toFixed(1))} | ${nn(ex?.post24hAdvPips ?? null, v => v.toFixed(1))} |`
       : '';
     const rr = plannedRR(t);
-    p(`| ${i + 1} | ${t.side} | ${t.lots.toLocaleString('ja-JP')} | ${t.openPrice.toFixed(prec)} | ${t.closePrice.toFixed(prec)} | ${t.tp === undefined ? 'なし' : t.tp.toFixed(prec)} | ${t.sl === undefined ? 'なし' : t.sl.toFixed(prec)} | ${rr === null ? 'なし' : `1:${rr.toFixed(2)}`} | ${fmtDateTimeFull(t.openTime)} | ${fmtDateTimeFull(t.closeTime)} | ${fmtDurationFull(t.closeTime - t.openTime)} | ${tradePips(t) >= 0 ? '+' : ''}${tradePips(t).toFixed(1)} | ${money(sym, t.pnl)} |${exVals}`);
+    p(`| ${i + 1} | ${t.side} | ${t.lots.toLocaleString('ja-JP')} | ${t.openPrice.toFixed(prec)} | ${t.closePrice.toFixed(prec)} | ${t.tp === undefined ? 'なし' : t.tp.toFixed(prec)} | ${t.sl === undefined ? 'なし' : t.sl.toFixed(prec)}  | ${rr === null ? 'なし' : `1:${rr.toFixed(2)}`} | ${fmtDateTimeFull(t.openTime)} | ${fmtDateTimeFull(t.closeTime)} | ${fmtDurationFull(t.closeTime - t.openTime)} | ${tradePips(t) >= 0 ? '+' : ''}${tradePips(t).toFixed(1)} | ${money(sym, t.pnl)} |${exVals}`);
   });
   p('');
 
