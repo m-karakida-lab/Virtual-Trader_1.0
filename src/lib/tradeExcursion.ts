@@ -11,6 +11,7 @@ import * as duckdb from '@duckdb/duckdb-wasm';
 import type { Candle, ClosedTrade } from '../types';
 import { queryCandlesInRanges } from './duckdb';
 import { inferPipSize } from './pips';
+import { slWidthPips } from './tradeStats';
 
 const HOUR_SEC = 3600;
 // ブローカー時間→JST変換は+6h/+7hのどちらか（DST次第）なので、JST時刻から逆算した
@@ -106,6 +107,10 @@ export async function computeTradeExcursions(
 export interface ExcursionSummary {
   avgMaePips: number | null;
   avgMfePips: number | null;
+  // SL幅を1.0Rとした平均（通貨ペア・年が違っても同じ物差しで比べる用。SLを設定した取引だけが対象）
+  rCount: number;
+  avgMaeR: number | null;
+  avgMfeR: number | null;
   // 負けトレードのみ対象: 決済後24h以内に、負けた値幅と同じかそれ以上エントリー方向へ
   // 戻った（＝そのまま握っていれば建値以上まで回復していた）割合。高いほど「損切りが
   // ノイズに狩られただけ」だった疑いが強い。低いほど「素直に逆行を続けた＝適切な損切り」
@@ -126,6 +131,13 @@ export function summarizeExcursions(trades: ClosedTrade[], excursions: Map<numbe
   const avgMaePips = maeVals.length > 0 ? maeVals.reduce((s, v) => s + v, 0) / maeVals.length : null;
   const avgMfePips = mfeVals.length > 0 ? mfeVals.reduce((s, v) => s + v, 0) / mfeVals.length : null;
 
+  const rPairs = withExcursion
+    .map(x => ({ w: slWidthPips(x.t), e: x.e! }))
+    .filter((x): x is { w: number; e: TradeExcursion & { maePips: number; mfePips: number } } => x.w !== null && x.e.maePips !== null && x.e.mfePips !== null);
+  const rCount = rPairs.length;
+  const avgMaeR = rCount > 0 ? rPairs.reduce((s, x) => s + x.e.maePips / x.w, 0) / rCount : null;
+  const avgMfeR = rCount > 0 ? rPairs.reduce((s, x) => s + x.e.mfePips / x.w, 0) / rCount : null;
+
   const pipOf = (t: ClosedTrade) => {
     const dir = t.side === 'BUY' ? 1 : -1;
     return ((t.closePrice - t.openPrice) * dir) / inferPipSize(t.openPrice);
@@ -145,7 +157,7 @@ export function summarizeExcursions(trades: ClosedTrade[], excursions: Map<numbe
   const avgMfeTpPctForDraws = drawTpPct.length > 0 ? drawTpPct.reduce((s, v) => s + v, 0) / drawTpPct.length : null;
 
   return {
-    avgMaePips, avgMfePips, recoveredWithin24hPct, avgPostCloseFavPipsForLosses,
+    avgMaePips, avgMfePips, rCount, avgMaeR, avgMfeR, recoveredWithin24hPct, avgPostCloseFavPipsForLosses,
     drawMfeCount: drawMfe.length, avgMfePipsForDraws,
     drawMfeTpCount: drawTpPct.length, avgMfeTpPctForDraws,
   };

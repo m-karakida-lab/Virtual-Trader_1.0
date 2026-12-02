@@ -654,6 +654,10 @@ export function HistoryPanel() {
                   <StatRow label="平均MAE（最大含み損）" value={nn(excursionSummary.avgMaePips, v => `${v.toFixed(1)}pips`)} />
                   <StatRow label="平均MFE（最大含み益）" value={nn(excursionSummary.avgMfePips, v => `${v.toFixed(1)}pips`)} />
                 </StatGroup>
+                <StatGroup title="R倍数（SL幅＝1.0R）">
+                  <StatRow label="平均MAE/SL（最大逆行）" value={nn(excursionSummary.avgMaeR, v => `${v.toFixed(2)}R（SL設定の${excursionSummary.rCount}件）`)} />
+                  <StatRow label="平均MFE/SL（最大順行）" value={nn(excursionSummary.avgMfeR, v => `${v.toFixed(2)}R`)} />
+                </StatGroup>
                 <StatGroup title="引分（建値撤退）の保有中の伸び">
                   <StatRow label="平均MFE" value={nn(excursionSummary.avgMfePipsForDraws, v => `${v.toFixed(1)}pips（${excursionSummary.drawMfeCount}件）`)} />
                   <StatRow label="TPまでの距離に対する平均MFE" value={nn(excursionSummary.avgMfeTpPctForDraws, v => `${v.toFixed(0)}%（TP設定の${excursionSummary.drawMfeTpCount}件）`)} />

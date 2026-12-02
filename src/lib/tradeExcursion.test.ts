@@ -37,3 +37,29 @@ describe('引分（建値撤退）だけの平均MFE', () => {
     expect(e.avgMfeTpPctForDraws).toBeNull();
   });
 });
+
+describe('MAE/SL・MFE/SL（SL幅を1.0RとしたR倍数）', () => {
+  // openPrice 100 → 1pip=0.01
+  const exm = (mae: number | null, mfe: number | null): TradeExcursion => ({
+    maePips: mae, mfePips: mfe, post12hFavPips: null, post24hFavPips: null, post24hAdvPips: null,
+  });
+  const trades = [
+    t({ id: 1, sl: 99.8 }),           // SL幅20pips: MAE 10→0.5R、MFE 40→2R
+    t({ id: 2, sl: 99.5 }),           // SL幅50pips: MAE 50→1R、MFE 25→0.5R
+    t({ id: 3 }),                     // SL無し: 対象外
+    t({ id: 4, sl: 99.8 }),           // MFE未計算: 対象外
+  ];
+  const m = new Map<number, TradeExcursion>([[1, exm(10, 40)], [2, exm(50, 25)], [3, exm(30, 30)], [4, exm(5, null)]]);
+  const s = summarizeExcursions(trades, m);
+  it('SLを設定し、MAE/MFEのある取引だけ、R倍数の平均を出す', () => {
+    expect(s.rCount).toBe(2);
+    expect(s.avgMaeR).toBeCloseTo((0.5 + 1) / 2, 5);
+    expect(s.avgMfeR).toBeCloseTo((2 + 0.5) / 2, 5);
+  });
+  it('対象が無ければnull', () => {
+    const e = summarizeExcursions([t({ id: 1 })], new Map([[1, exm(1, 1)]]));
+    expect(e.rCount).toBe(0);
+    expect(e.avgMaeR).toBeNull();
+    expect(e.avgMfeR).toBeNull();
+  });
+});
