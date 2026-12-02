@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { computeTradeStats, directionStats, plannedRR } from './tradeStats';
+import { computeTradeStats, directionStats, plannedRR, slWidthPips, slWidthSummary } from './tradeStats';
 import type { ClosedTrade } from '../types';
 
 const t = (over: Partial<ClosedTrade>): ClosedTrade => ({
@@ -62,5 +62,38 @@ describe('方向別（BUY/SELL）の成績', () => {
     expect(only[1].count).toBe(0);
     expect(only[1].winRatePct).toBeNull();
     expect(computeTradeStats(trades, 10000).byDirection.map(d => d.count)).toEqual([5, 4]);
+  });
+});
+
+describe('SL幅（pips）の平均とSL幅帯別の成績', () => {
+  // openPrice 100 → 1pip=0.01。SL 99.8 → 20pips、99.5 → 50pips
+  const trades = [
+    t({ id: 1, sl: 99.8, pnl: -200 }),  // 20pips 負け
+    t({ id: 2, sl: 99.8, pnl: 0 }),     // 20pips 引分
+    t({ id: 3, sl: 99.65, pnl: 300 }),  // 35pips ちょうど → 以上側 勝ち
+    t({ id: 4, sl: 99.5, pnl: 500 }),   // 50pips 勝ち
+    t({ id: 5, side: 'SELL', sl: 100.5, pnl: -500 }), // SELLでも距離の絶対値、50pips 負け
+    t({ id: 6, pnl: 100 }),             // SL無し: 対象外
+  ];
+  it('SL幅はエントリーと元のSLの距離の絶対値。SL無しはnull', () => {
+    expect(slWidthPips(trades[0])).toBeCloseTo(20, 5);
+    expect(slWidthPips(trades[4])).toBeCloseTo(50, 5);
+    expect(slWidthPips(trades[5])).toBeNull();
+  });
+  const s = slWidthSummary(trades);
+  it('平均SL幅はSLを設定した取引だけ', () => {
+    expect(s.count).toBe(5);
+    expect(s.avgPips).toBeCloseTo((20 + 20 + 35 + 50 + 50) / 5, 5);
+  });
+  it('35pips未満と以上（ちょうど35は以上）で勝ち/引分/負けを分ける', () => {
+    expect([s.narrow.count, s.narrow.wins, s.narrow.draws, s.narrow.losses]).toEqual([2, 0, 1, 1]);
+    expect([s.wide.count, s.wide.wins, s.wide.draws, s.wide.losses]).toEqual([3, 2, 0, 1]);
+    expect(s.wide.winRatePct).toBeCloseTo(66.667, 2);
+    expect(s.narrow.noLossRatePct).toBeCloseTo(50, 5);
+  });
+  it('SLが1件も無ければ平均null・両帯0件', () => {
+    const e = slWidthSummary([t({ pnl: 1 })]);
+    expect(e.avgPips).toBeNull();
+    expect([e.narrow.count, e.wide.count]).toEqual([0, 0]);
   });
 });

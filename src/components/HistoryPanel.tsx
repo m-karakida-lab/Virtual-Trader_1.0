@@ -7,7 +7,7 @@ import { fmtVTime } from './Controls';
 import { currencySymbol } from '../lib/currency';
 import { pricePrecision } from '../lib/pips';
 import { fmtDuration, tradePips } from '../lib/tradeFormat';
-import { computeTradeStats, plannedRR } from '../lib/tradeStats';
+import { computeTradeStats, plannedRR, slWidthPips, SL_WIDTH_SPLIT_PIPS } from '../lib/tradeStats';
 import { downloadAiAnalysis } from '../lib/aiExport';
 import { downloadTradePdf } from '../lib/tradePdf';
 import { SESSIONS } from '../lib/sessions';
@@ -572,6 +572,43 @@ export function HistoryPanel() {
 
         {sorted.length > 0 && (
           <div style={{ border: '1px solid #1e1e1e', borderRadius: '4px', padding: '14px 16px', flexShrink: 0 }}>
+            <div style={{ ...sectionTitle, marginBottom: '10px' }}>■SL幅分析</div>
+            <div style={{ color: '#555', fontSize: '11px', marginBottom: '10px' }}>
+              エントリー価格と元のSLの距離（pips）。SLを設定した{rs.slWidth.count}件が対象。境界は{SL_WIDTH_SPLIT_PIPS}pips（狭いSLが足のノイズに狩られていないかの確認用）
+            </div>
+            <div style={{ color: '#aaa', fontSize: '13px', marginBottom: '8px' }}>
+              平均SL幅 <span style={{ color: '#e0e0e0', fontWeight: 700 }}>{nn(rs.slWidth.avgPips, v => `${v.toFixed(1)}pips`)}</span>
+            </div>
+            <table style={{ borderCollapse: 'collapse', fontSize: '13px', color: '#aaa' }}>
+              <thead>
+                <tr style={{ color: '#666' }}>
+                  {['SL幅帯', '件数', '勝ち', '引分', '負け', '勝率', '負けていない割合', '損益'].map((h, i) => (
+                    <th key={h} style={{ padding: '4px 14px', fontWeight: 400, textAlign: i === 0 ? 'left' : 'right' }}>{h}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {[rs.slWidth.narrow, rs.slWidth.wide].map(d => (
+                  <tr key={d.key} style={{ borderTop: '1px solid #161616' }}>
+                    <td style={{ padding: '6px 14px', fontWeight: 700 }}>{d.label}</td>
+                    <td style={{ padding: '6px 14px', textAlign: 'right' }}>{d.count}</td>
+                    <td style={{ padding: '6px 14px', textAlign: 'right', color: '#26a69a' }}>{d.wins}</td>
+                    <td style={{ padding: '6px 14px', textAlign: 'right', color: '#9aa0a6' }}>{d.draws}</td>
+                    <td style={{ padding: '6px 14px', textAlign: 'right', color: '#ef5350' }}>{d.losses}</td>
+                    <td style={{ padding: '6px 14px', textAlign: 'right' }}>{nn(d.winRatePct, v => fmtPct(v))}</td>
+                    <td style={{ padding: '6px 14px', textAlign: 'right' }}>{nn(d.noLossRatePct, v => fmtPct(v))}</td>
+                    <td style={{ padding: '6px 14px', textAlign: 'right', fontWeight: 700, color: d.pnl >= 0 ? '#26a69a' : '#ef5350' }}>
+                      {d.pnl >= 0 ? '+' : ''}{sym}{fmt(d.pnl)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        {sorted.length > 0 && (
+          <div style={{ border: '1px solid #1e1e1e', borderRadius: '4px', padding: '14px 16px', flexShrink: 0 }}>
             <div style={{ ...sectionTitle, marginBottom: '10px' }}>■セッション別分析</div>
             <div style={{ color: '#555', fontSize: '11px', marginBottom: '10px' }}>エントリー時刻（JST）が属するセッション基準</div>
             <SessionSplitBar
@@ -645,15 +682,16 @@ export function HistoryPanel() {
                 <th style={{ padding: '8px 4px', width: '3%' }} title="トレード日誌メモ"></th>
                 <th style={{ padding: '8px 16px', width: '4%' }}>#</th>
                 <th style={{ padding: '8px 16px', width: '9%' }}>方向</th>
-                <th style={{ padding: '8px 16px', width: '10%' }}>ロット</th>
+                <th style={{ padding: '8px 16px', width: '8%' }}>ロット</th>
                 <th style={{ padding: '8px 16px', width: '10%' }}>エントリー</th>
                 <th style={{ padding: '8px 16px', width: '10%' }}>決済</th>
-                <th style={{ padding: '8px 16px', width: '9%' }}>開始</th>
-                <th style={{ padding: '8px 16px', width: '9%' }}>終了</th>
-                <th style={{ padding: '8px 16px', width: '7%' }}>保有期間</th>
+                <th style={{ padding: '8px 16px', width: '8%' }}>開始</th>
+                <th style={{ padding: '8px 16px', width: '8%' }}>終了</th>
+                <th style={{ padding: '8px 16px', width: '6%' }}>保有期間</th>
+                <th style={{ padding: '8px 16px', width: '6%' }} title="エントリー価格と元のSLの距離（pips）">SL幅</th>
                 <th style={{ padding: '8px 16px', width: '7%' }} title="エントリー時点のTP/SLから算出したリスクリワード比">R:R</th>
                 <th style={{ padding: '8px 16px', width: '10%', textAlign: 'right' }}>獲得(損失)pips</th>
-                <th style={{ padding: '8px 16px', width: '12%', textAlign: 'right' }}>損益</th>
+                <th style={{ padding: '8px 16px', width: '11%', textAlign: 'right' }}>損益</th>
               </tr>
             </thead>
             <tbody>
@@ -700,6 +738,7 @@ export function HistoryPanel() {
                     <td style={{ padding: '6px 16px', color: '#555' }}>{fmtDateTime(t.openTime)}</td>
                     <td style={{ padding: '6px 16px', color: '#555' }}>{fmtDateTime(t.closeTime)}</td>
                     <td style={{ padding: '6px 16px', color: '#666' }}>{fmtDuration(t.closeTime - t.openTime)}</td>
+                    <td style={{ padding: '6px 16px', color: '#666' }}>{nn(slWidthPips(t), v => `${v.toFixed(1)}p`)}</td>
                     <td style={{ padding: '6px 16px', color: '#666' }}>{(() => { const rr = plannedRR(t); return rr === null ? '—' : `1:${rr.toFixed(2)}`; })()}</td>
                     <td style={{
                       padding: '6px 16px', textAlign: 'right', fontWeight: 700,

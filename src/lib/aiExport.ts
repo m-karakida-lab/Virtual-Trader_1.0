@@ -3,7 +3,7 @@
 // （プライバシー・実装コストの両面でその方が「わがまま自作ツール」の方針に合う）。
 // このアプリを知らないAIでもいきなり正しく読めるよう、冒頭に用語・前提の説明を必ず含める。
 import type { ClosedTrade } from '../types';
-import { computeTradeStats, plannedRR } from './tradeStats';
+import { computeTradeStats, plannedRR, slWidthPips } from './tradeStats';
 import { inferPipSize, pricePrecision } from './pips';
 import { summarizeExcursions, type TradeExcursion } from './tradeExcursion';
 
@@ -127,6 +127,15 @@ export function buildAiAnalysisMarkdown(params: {
   for (const d of rs.byDirection) p(`| ${d.label} | ${d.count} | ${d.wins} | ${d.draws} | ${d.losses} | ${nn(d.winRatePct, v => v.toFixed(1) + '%')} | ${nn(d.noLossRatePct, v => v.toFixed(1) + '%')} | ${money(sym, d.pnl)} |`);
   p('');
 
+  p('## SL幅（pips）');
+  p('');
+  p(`- 平均SL幅: ${nn(rs.slWidth.avgPips, v => v.toFixed(1) + 'pips')}（SLを設定した${rs.slWidth.count}件が対象。エントリー価格と元のSLの距離）`);
+  p('');
+  p('| SL幅帯 | 件数 | 勝ち | 引分 | 負け | 勝率 | 負けていない割合 | 損益 |');
+  p('|---|---|---|---|---|---|---|---|');
+  for (const d of [rs.slWidth.narrow, rs.slWidth.wide]) p(`| ${d.label} | ${d.count} | ${d.wins} | ${d.draws} | ${d.losses} | ${nn(d.winRatePct, v => v.toFixed(1) + '%')} | ${nn(d.noLossRatePct, v => v.toFixed(1) + '%')} | ${money(sym, d.pnl)} |`);
+  p('');
+
   p('## 曜日別（エントリー曜日、月〜金）');
   p('');
   p('| 曜日 | 件数 | 損益 |');
@@ -160,8 +169,8 @@ export function buildAiAnalysisMarkdown(params: {
   p('');
   const exCols = excursions ? ' MAE | MFE | post12hFav | post24hFav | post24hAdv |' : '';
   const exSep = excursions ? '---|---|---|---|---|' : '';
-  p(`| # | 方向 | ロット | エントリー価格 | 決済価格 | TP | SL | R:R | 開始 | 終了 | 保有期間 | pips | 損益 |${exCols}`);
-  p(`|---|---|---|---|---|---|---|---|---|---|---|---|---|${exSep}`);
+  p(`| # | 方向 | ロット | エントリー価格 | 決済価格 | TP | SL | SL幅pips | R:R | 開始 | 終了 | 保有期間 | pips | 損益 |${exCols}`);
+  p(`|---|---|---|---|---|---|---|---|---|---|---|---|---|---|${exSep}`);
   sorted.forEach((t, i) => {
     const prec = pricePrecision(t.openPrice);
     const ex = excursions?.get(t.id);
@@ -169,7 +178,7 @@ export function buildAiAnalysisMarkdown(params: {
       ? ` ${nn(ex?.maePips ?? null, v => v.toFixed(1))} | ${nn(ex?.mfePips ?? null, v => v.toFixed(1))} | ${nn(ex?.post12hFavPips ?? null, v => v.toFixed(1))} | ${nn(ex?.post24hFavPips ?? null, v => v.toFixed(1))} | ${nn(ex?.post24hAdvPips ?? null, v => v.toFixed(1))} |`
       : '';
     const rr = plannedRR(t);
-    p(`| ${i + 1} | ${t.side} | ${t.lots.toLocaleString('ja-JP')} | ${t.openPrice.toFixed(prec)} | ${t.closePrice.toFixed(prec)} | ${t.tp === undefined ? 'なし' : t.tp.toFixed(prec)} | ${t.sl === undefined ? 'なし' : t.sl.toFixed(prec)}  | ${rr === null ? 'なし' : `1:${rr.toFixed(2)}`} | ${fmtDateTimeFull(t.openTime)} | ${fmtDateTimeFull(t.closeTime)} | ${fmtDurationFull(t.closeTime - t.openTime)} | ${tradePips(t) >= 0 ? '+' : ''}${tradePips(t).toFixed(1)} | ${money(sym, t.pnl)} |${exVals}`);
+    p(`| ${i + 1} | ${t.side} | ${t.lots.toLocaleString('ja-JP')} | ${t.openPrice.toFixed(prec)} | ${t.closePrice.toFixed(prec)} | ${t.tp === undefined ? 'なし' : t.tp.toFixed(prec)} | ${t.sl === undefined ? 'なし' : t.sl.toFixed(prec)} | ${nn(slWidthPips(t), v => v.toFixed(1))} | ${rr === null ? 'なし' : `1:${rr.toFixed(2)}`} | ${fmtDateTimeFull(t.openTime)} | ${fmtDateTimeFull(t.closeTime)} | ${fmtDurationFull(t.closeTime - t.openTime)} | ${tradePips(t) >= 0 ? '+' : ''}${tradePips(t).toFixed(1)} | ${money(sym, t.pnl)} |${exVals}`);
   });
   p('');
 

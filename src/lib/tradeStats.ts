@@ -3,6 +3,7 @@
 import type { ClosedTrade } from '../types';
 import { MONTH_SEC, WEEK_SEC } from '../types';
 import { SESSIONS, sessionKeyAt } from './sessions';
+import { inferPipSize } from './pips';
 
 const DAY_SEC = 86400;
 const MONTH_DAYS = MONTH_SEC / DAY_SEC; // 平均月長（日）。types.tsのMONTH_SECと基準を揃える
@@ -94,6 +95,8 @@ export interface TradeStats {
   // 方向別（BUY/SELL）の件数・勝ち/負け/引分・損益。上位足の方向に逆らう側の負けを見つける用
   byDirection: DirectionStats[];
 
+  // SL幅（pips）の平均と、境界（SL_WIDTH_SPLIT_PIPS）で分けた成績
+  slWidth: SlWidthSummary;
 }
 
 // 区分ごとの勝ち/引分/負けの集計（方向別・SL幅帯別で共通）
@@ -127,6 +130,35 @@ export function directionStats(trades: ClosedTrade[]): DirectionStats[] {
     ...outcomeStats(side, side === 'BUY' ? 'BUY（ロング）' : 'SELL（ショート）', trades.filter(t => t.side === side)),
     side,
   }));
+}
+
+// SL幅（エントリー〜元のSLの距離、pips）。SL未設定の取引はnull
+export function slWidthPips(t: ClosedTrade): number | null {
+  if (t.sl === undefined) return null;
+  const w = Math.abs(t.openPrice - t.sl) / inferPipSize(t.openPrice);
+  return w > 0 ? w : null;
+}
+
+// SL幅の境界。これ未満は「狭いSL（足のノイズに狩られやすい）」として別集計する
+export const SL_WIDTH_SPLIT_PIPS = 35;
+
+export interface SlWidthSummary {
+  count: number;              // SLを設定していた取引数
+  avgPips: number | null;
+  narrow: OutcomeStats;       // SL幅 < 境界
+  wide: OutcomeStats;         // SL幅 >= 境界
+}
+
+export function slWidthSummary(trades: ClosedTrade[]): SlWidthSummary {
+  const withSl = trades.map(t => ({ t, w: slWidthPips(t) })).filter((x): x is { t: ClosedTrade; w: number } => x.w !== null);
+  // 価格差÷pipの浮動小数誤差（ちょうど35pipsが34.9999…になる）で帯が入れ替わらないよう丸める
+  const isNarrow = (w: number) => Math.round(w * 1e6) / 1e6 < SL_WIDTH_SPLIT_PIPS;
+  const avgPips = withSl.length > 0 ? withSl.reduce((s, x) => s + x.w, 0) / withSl.length : null;
+  return {
+    count: withSl.length, avgPips,
+    narrow: outcomeStats('narrow', `SL幅${SL_WIDTH_SPLIT_PIPS}pips未満`, withSl.filter(x => isNarrow(x.w)).map(x => x.t)),
+    wide: outcomeStats('wide', `SL幅${SL_WIDTH_SPLIT_PIPS}pips以上`, withSl.filter(x => !isNarrow(x.w)).map(x => x.t)),
+  };
 }
 
 export function computeTradeStats(trades: ClosedTrade[], initialBalance: number): TradeStats {
@@ -244,6 +276,6 @@ export function computeTradeStats(trades: ClosedTrade[], initialBalance: number)
     avgTradesPerWeek, avgTradesPerMonth, avgWinsPerMonth, avgLossesPerMonth, largestWin, largestLoss,
     elapsedDays, elapsedMonths, avgHoldSec, avgHoldWinSec, avgHoldLossSec,
     maxLots, winRatePct, lossRatePct, drawRatePct, noLossRatePct, avgPlannedRR, rrSetCount,
-    bySession, byWeekday, byHoldBucket, byDirection: directionStats(sorted),
+    bySession, byWeekday, byHoldBucket, byDirection: directionStats(sorted), slWidth: slWidthSummary(sorted),
   };
 }
