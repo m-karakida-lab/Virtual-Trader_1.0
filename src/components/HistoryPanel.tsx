@@ -9,6 +9,7 @@ import { pricePrecision } from '../lib/pips';
 import { fmtDuration, tradePips } from '../lib/tradeFormat';
 import { computeTradeStats, plannedRR } from '../lib/tradeStats';
 import { downloadAiAnalysis } from '../lib/aiExport';
+import { downloadTradePdf } from '../lib/tradePdf';
 import { SESSIONS } from '../lib/sessions';
 import { initDuckDB } from '../lib/duckdb';
 import { computeTradeExcursions, summarizeExcursions, type TradeExcursion } from '../lib/tradeExcursion';
@@ -221,6 +222,7 @@ export function HistoryPanel() {
   const syncLastValueLineRef = useRef<() => void>(() => {});
 
   const sorted = [...closedTrades].sort((a, b) => a.closeTime - b.closeTime);
+  const [pdfBusy, setPdfBusy] = useState(false);
 
   const stats = useMemo(() => computeStats(closedTrades), [closedTrades]);
   const rs = useMemo(() => computeTradeStats(closedTrades, initialBalance), [closedTrades, initialBalance]);
@@ -412,6 +414,18 @@ export function HistoryPanel() {
               borderRadius: '4px', padding: '6px 14px', cursor: (sorted.length === 0 || excursions === null) ? 'default' : 'pointer', fontSize: '14px',
             }}
           >📊 AI分析用エクスポート{excursions === null && sorted.length > 0 ? '（集計中…）' : ''}</button>
+          <button
+            onClick={async () => {
+              setPdfBusy(true);
+              try { await downloadTradePdf(sorted, { symbol: symbol || '', sym }, symbol || 'trade'); } finally { setPdfBusy(false); }
+            }}
+            disabled={sorted.length === 0 || pdfBusy}
+            title="取引ごとに1ページ（エントリー時の画像と決済20足後の画像、取引の要約）のPDFを書き出す"
+            style={{
+              background: 'none', border: '1px solid #444', color: (sorted.length === 0 || pdfBusy) ? '#555' : '#aaa',
+              borderRadius: '4px', padding: '6px 14px', cursor: (sorted.length === 0 || pdfBusy) ? 'default' : 'pointer', fontSize: '14px',
+            }}
+          >{pdfBusy ? '📄 PDF作成中…' : '📄 取引画像PDF'}</button>
           <button onClick={toggleHistoryPanel} style={{
             background: 'none', border: '1px solid #444', color: '#aaa',
             borderRadius: '4px', padding: '6px 14px', cursor: 'pointer', fontSize: '14px',

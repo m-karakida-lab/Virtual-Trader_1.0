@@ -69,6 +69,7 @@
 - トレード日誌: 取引一覧の行頭アイコン／チャートの#Nタグ右クリックでメモ窓（`TradeMemoWindow.tsx`、`fixed`・z110）。自由テキスト（`ClosedTrade.memo`、.vtd保存）。ヘッダーのドラッグで移動、左・右・下の辺と下の角でリサイズ（自前ハンドル）、位置・大きさは`vt:tradeMemoWin`。保存はblur/閉じる/別取引切替時（打鍵ごとだと集計が再計算される）。ヘッダーはpips・保有期間、「テンプレ」で表示中パネルの時間足見出し（■1D等）を挿入。AIエクスポートには未反映
 - R:R画像: TP/SL付きで発注すると、その時のチャート領域を`rrImage`としてPosition/PendingOrder/ClosedTradeへ引き継ぐ（.vtd保存）。メモ窓上部の「📎 エントリー時の画像（NNKB）」クリックで拡大。生成は`lib/screenshot.ts`（ADR 005）: `captureChartAreaCanvas`（canvasを直接重ね、DOMだけhtml-to-image）→`encodeCanvasFitted`（WebP・100KB以内に品質を二分探索）。符号化は発注後に裏で行い`attachRrImage`で付与
 - 決済20足後の画像: 決済（自動・手動）した取引へ`ClosedTrade.followImage`を付ける。ストアが決済時に`closedIdQueue`へ積み、`lib/useExitCapture.ts`（Appで使用）が決済からメイン足`FOLLOW_BARS`(20)本進んだ時点で、発注時と同じ関数で撮り`attachFollowImage`で付与（再生で到達した時だけ。同時に対象になった取引は1枚を共有。待ちはメモリ上のみで再読込・リセットで消える。飛び越した時は到達時点の画面）。メモ窓に「📎 エントリー時の画像」「📎 決済20足後の画像」を出す
+- 取引画像PDF（履歴パネルの「📄 取引画像PDF」）: 取引1件＝A4縦1ページ（要約ヘッダ＋エントリー時/決済20足後の画像を上下、各ページ幅いっぱい）。`lib/tradePdf.ts`がページをcanvasに描いてJPEG化し、`lib/pdfWriter.ts`（依存なしの最小PDF、テストあり）が並べる。日本語はフォント埋め込みを避けるためページ全体を画像にしている（テキスト選択・検索は不可）。番号は一覧と同じ決済順の通し番号で、画像の無い取引も1ページ出す
 - 「📊 AI分析用エクスポート」（`aiExport.ts`）: 前提説明＋指標＋全取引をMarkdownで書き出し
 - 曜日別・保有期間帯別は試験的指標（`HOLD_BUCKETS`/`WEEKDAY_LABELS`、不要なら削除）
 
