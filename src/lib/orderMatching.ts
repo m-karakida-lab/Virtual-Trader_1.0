@@ -83,9 +83,10 @@ export function processOrderRange(
           }];
           changed = true;
         } else {
-          // 含み益がSL幅の50%に達したら、SLを建値へ移す（次の足から有効。同じ足内の前後関係は不明なため）
+          // 含み益がSL幅の beMove% に達したら、SLを建値へ移す（次の足から有効。同じ足内の前後関係は不明なため）
           if (pos.beMove && pos.slOrig === undefined && pos.sl !== undefined) {
-            const half = (pos.openPrice - pos.sl) / 2; // BUY: 正、SELL: 負
+            const frac = (typeof pos.beMove === 'number' ? pos.beMove : 50) / 100; // 旧保存データのtrueは50%
+            const half = (pos.openPrice - pos.sl) * frac; // BUY: 正、SELL: 負
             const hit = pos.side === 'BUY'
               ? half > 0 && hi >= pos.openPrice + half
               : half < 0 && lo <= pos.openPrice + half;

@@ -18,7 +18,7 @@ export interface Position {
   tp?: number; // テイクプロフィット価格
   sl?: number; // ストップロス価格
   bbTpTf?: TimeframeSec; // 指定した時間足の±2σ（BUY=＋2σ、SELL=−2σ）にタッチしたらTP。tpと併用可（先に届いた方）
-  beMove?: boolean; // 含み益がSL幅の50%に達したらSLを建値へ移す（SL設定時のみ）
+  beMove?: number;  // 含み益がSL幅のこの%（1〜100）に達したらSLを建値へ移す（SL設定時のみ）
   slOrig?: number;  // 建値へ移した後に残す、元のSL（移動前。R:R等の算出用）
   rrImage?: string; // 発注時のR:R表示のキャプチャ（JPEG data URL）。決済後もClosedTradeへ引き継ぐ
 }
@@ -33,7 +33,7 @@ export interface PendingOrder {
   tp?: number;
   sl?: number;
   bbTpTf?: TimeframeSec;
-  beMove?: boolean;
+  beMove?: number;
   rrImage?: string;
 }
 

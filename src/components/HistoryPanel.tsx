@@ -628,7 +628,7 @@ export function HistoryPanel() {
                     <td style={{ padding: '6px 16px', color: '#aaa' }}>{t.openPrice.toFixed(pricePrecision(t.openPrice))}</td>
                     <td style={{ padding: '6px 16px', color: '#aaa' }}>
                       {t.closePrice.toFixed(pricePrecision(t.closePrice))}
-                      {t.beMoved && <div style={{ color: '#ef5350', fontSize: '11px' }} title="含み益がSL幅の50%に達してSLを建値へ移動した">SL→建値</div>}
+                      {t.beMoved && <div style={{ color: '#ef5350', fontSize: '11px' }} title="含み益がSL幅の指定%に達してSLを建値へ移動した">SL→建値</div>}
                       {t.bbTpBarTime !== undefined && t.bbTpTf !== undefined && (
                         <div style={{ color: '#26a69a', fontSize: '11px' }} title="2σタッチTPの水準を出した足（直前に確定した足）">
                           2σ {TIMEFRAMES.find(x => x.sec === t.bbTpTf)?.label}・{fmtVTime(t.bbTpBarTime)}足

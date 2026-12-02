@@ -66,6 +66,8 @@ export function OrderPanel() {
   const setDraftBbTpTf = useTraderStore(s => s.setDraftBbTpTf);
   const draftBreakEven = useTraderStore(s => s.draftBreakEven);
   const setDraftBreakEven = useTraderStore(s => s.setDraftBreakEven);
+  const draftBreakEvenPct = useTraderStore(s => s.draftBreakEvenPct);
+  const setDraftBreakEvenPct = useTraderStore(s => s.setDraftBreakEvenPct);
   const draftSL       = useTraderStore(s => s.draftSL);
   const setDraftSL    = useTraderStore(s => s.setDraftSL);
   const clearDraft    = useTraderStore(s => s.clearDraft);
@@ -340,11 +342,17 @@ export function OrderPanel() {
           style={pickBtn('#ef5350', pickTarget === 'sl', !isLoaded)}
         >📍</button>
         <label
-          title="含み益がSL幅の50%に達したら、SLを建値へ移動する（SLを設定した時のみ有効）"
+          title="含み益がSL幅の指定%に達したら、SLを建値へ移動する（SLを設定した時のみ有効）"
           style={{ display: 'flex', alignItems: 'center', gap: '4px', color: '#888', fontSize: '12px', cursor: 'pointer', whiteSpace: 'nowrap' }}
         >
           <input type="checkbox" checked={draftBreakEven} onChange={e => setDraftBreakEven(e.target.checked)} style={{ accentColor: '#ef5350' }} />
-          50%で建値へ
+          <input
+            type="number" min={1} max={100} step={1}
+            value={draftBreakEvenPct}
+            onChange={e => { const n = Number(e.target.value); if (Number.isFinite(n)) setDraftBreakEvenPct(n); }}
+            style={{ width: '44px', background: '#1e1e1e', color: '#ccc', border: '1px solid #444', borderRadius: '3px', padding: '1px 3px', fontSize: '12px' }}
+          />
+          %で建値へ
         </label>
         {(draftPrice !== null || draftTP !== null || draftSL !== null || pickTarget !== null) && (
           <button

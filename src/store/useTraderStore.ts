@@ -160,10 +160,19 @@ function loadSavedBbTpTf(): TimeframeSec | null {
   } catch { return null; }
 }
 
-// 発注パネルの「含み益がSL幅の50%でSLを建値へ」は、選択を発注後・再起動後も残す
+// 発注パネルの「含み益がSL幅の○%でSLを建値へ」は、選択を発注後・再起動後も残す（旧形式は'true'/'false'のみ）
 const BREAK_EVEN_STORAGE_KEY = 'vt:breakEven';
-function loadSavedBreakEven(): boolean {
-  try { return localStorage.getItem(BREAK_EVEN_STORAGE_KEY) === 'true'; } catch { return false; }
+const clampBePct = (v: number) => Math.min(100, Math.max(1, Math.round(v)));
+function loadSavedBreakEven(): { on: boolean; pct: number } {
+  try {
+    const raw = localStorage.getItem(BREAK_EVEN_STORAGE_KEY);
+    if (raw === 'true') return { on: true, pct: 50 };
+    if (raw) {
+      const o = JSON.parse(raw);
+      if (typeof o?.pct === 'number') return { on: o.on === true, pct: clampBePct(o.pct) };
+    }
+  } catch { /* 無視 */ }
+  return { on: false, pct: 50 };
 }
 
 // 2σタッチTP用の±2σ水準（時間足ごと）。CSVを読み込み直したら捨てる
@@ -402,8 +411,10 @@ interface TraderState {
   draftPrice: number | null; // 指値・逆指値の発注価格（draft）
   draftTP: number | null;    // 発注時の TP（draft）
   draftBbTpTf: TimeframeSec | null; // 発注時の2σタッチTPの時間足（null=使わない）
-  draftBreakEven: boolean; // 発注時の「含み益がSL幅の50%でSLを建値へ移す」（`vt:breakEven`に記憶）
+  draftBreakEven: boolean; // 発注時の「含み益がSL幅の○%でSLを建値へ移す」（`vt:breakEven`にON/OFFと%を記憶）
+  draftBreakEvenPct: number;
   setDraftBreakEven: (v: boolean) => void;
+  setDraftBreakEvenPct: (v: number) => void;
   setDraftBbTpTf: (tf: TimeframeSec | null) => void;
   draftSL: number | null;    // 発注時の SL（draft）
   // 直近の発注で「価格・TP・SLがエントリー価格（成行なら約定値、指値/逆指値ならdraftPrice）
@@ -748,7 +759,8 @@ export const useTraderStore = create<TraderState>((set, get) => ({
   draftPrice: null,
   draftTP: null,
   draftBbTpTf: loadSavedBbTpTf(),
-  draftBreakEven: loadSavedBreakEven(),
+  draftBreakEven: loadSavedBreakEven().on,
+  draftBreakEvenPct: loadSavedBreakEven().pct,
   draftSL: null,
   lastOrderRatiosByKey: {},
   pickTarget: null,
@@ -1190,7 +1202,12 @@ export const useTraderStore = create<TraderState>((set, get) => ({
   setDraftTP: (v: number | null) => set({ draftTP: v }),
   setDraftBreakEven: v => {
     set({ draftBreakEven: v });
-    try { localStorage.setItem(BREAK_EVEN_STORAGE_KEY, String(v)); } catch { /* 無視 */ }
+    try { localStorage.setItem(BREAK_EVEN_STORAGE_KEY, JSON.stringify({ on: v, pct: get().draftBreakEvenPct })); } catch { /* 無視 */ }
+  },
+  setDraftBreakEvenPct: v => {
+    const pct = clampBePct(v);
+    set({ draftBreakEvenPct: pct });
+    try { localStorage.setItem(BREAK_EVEN_STORAGE_KEY, JSON.stringify({ on: get().draftBreakEven, pct })); } catch { /* 無視 */ }
   },
   // 選んだ時間足の±2σを先に用意する（発注・約定判定は同期処理のため、集計は選択時に済ませる）
   setDraftBbTpTf: tf => {
@@ -1242,7 +1259,7 @@ export const useTraderStore = create<TraderState>((set, get) => ({
       }),
 
   submitOrder: (side: Side, rrImage?: string) => {
-    const { orderType, lots, lotMode, riskPercent, draftPrice, draftTP, draftSL, draftBbTpTf, draftBreakEven, candles, cursor, positions, nextId, pendingOrders, nextOrderId, balance } = get();
+    const { orderType, lots, lotMode, riskPercent, draftPrice, draftTP, draftSL, draftBbTpTf, draftBreakEven, draftBreakEvenPct, candles, cursor, positions, nextId, pendingOrders, nextOrderId, balance } = get();
     const c = candles[cursor];
     if (!c) return false;
     const tp = draftTP ?? undefined;
@@ -1252,7 +1269,7 @@ export const useTraderStore = create<TraderState>((set, get) => ({
       return false;
     }
     const sl = draftSL ?? undefined;
-    const beMove = draftBreakEven && sl !== undefined ? true : undefined;
+    const beMove = draftBreakEven && sl !== undefined ? draftBreakEvenPct : undefined;
     const entryPrice = orderType === 'market' ? c.close : draftPrice;
 
     // TP/SLは建値に対してBUY/SELLで上下が決まっている（あり得ない指定を弾く）。

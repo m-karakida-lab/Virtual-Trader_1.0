@@ -129,23 +129,35 @@ describe('processOrderRange: SLを建値へ（50%）', () => {
   it('BUY: 高値がSL幅の50%に届いたらSLが建値へ移り、元のSLは保持する', () => {
     // 建値100・SL98（幅2）→ 101で発動
     const cs = [bar(0, 100, 100, 100, 100), bar(60, 100, 101.2, 99.5, 101)];
-    const r = processOrderRange(cs, 0, 1, [pos({ sl: 98, beMove: true })], [], [], 0, 2);
+    const r = processOrderRange(cs, 0, 1, [pos({ sl: 98, beMove: 50 })], [], [], 0, 2);
     expect(r.positions[0].sl).toBe(100);
     expect(r.positions[0].slOrig).toBe(98);
     expect(r.closedTrades).toHaveLength(0);
     expect(r.changed).toBe(true); // 呼び出し側（ストア）はchangedの時だけ反映する
   });
 
+  it('%を変えられる（30%: 建値100・SL98 → 100.6で発動）', () => {
+    const cs = [bar(0, 100, 100, 100, 100), bar(60, 100, 100.7, 99.5, 100.5)];
+    expect(processOrderRange(cs, 0, 1, [pos({ sl: 98, beMove: 30 })], [], [], 0, 2).positions[0].sl).toBe(100);
+    expect(processOrderRange(cs, 0, 1, [pos({ sl: 98, beMove: 50 })], [], [], 0, 2).positions[0].sl).toBe(98);
+  });
+
+  it('旧保存データのbeMove=trueは50%として扱う', () => {
+    const cs = [bar(0, 100, 100, 100, 100), bar(60, 100, 101.2, 99.5, 101)];
+    const legacy = pos({ sl: 98 }); (legacy as { beMove?: unknown }).beMove = true;
+    expect(processOrderRange(cs, 0, 1, [legacy], [], [], 0, 2).positions[0].sl).toBe(100);
+  });
+
   it('届かなければ移さない', () => {
     const cs = [bar(0, 100, 100, 100, 100), bar(60, 100, 100.9, 99.5, 100.5)];
-    const r = processOrderRange(cs, 0, 1, [pos({ sl: 98, beMove: true })], [], [], 0, 2);
+    const r = processOrderRange(cs, 0, 1, [pos({ sl: 98, beMove: 50 })], [], [], 0, 2);
     expect(r.positions[0].sl).toBe(98);
     expect(r.positions[0].slOrig).toBeUndefined();
   });
 
   it('移した後に建値へ戻ったら建値で決済（損益0、元のSLとbeMovedを記録）', () => {
     const cs = [bar(0, 100, 100, 100, 100), bar(60, 100, 101.2, 99.5, 101), bar(120, 101, 101, 99.9, 100.2)];
-    const r = processOrderRange(cs, 0, 2, [pos({ sl: 98, beMove: true })], [], [], 1000, 2);
+    const r = processOrderRange(cs, 0, 2, [pos({ sl: 98, beMove: 50 })], [], [], 1000, 2);
     expect(r.closedTrades[0].closePrice).toBe(100);
     expect(r.closedTrades[0].pnl).toBeCloseTo(0);
     expect(r.closedTrades[0].sl).toBe(98);
@@ -154,14 +166,14 @@ describe('processOrderRange: SLを建値へ（50%）', () => {
 
   it('同じ足内では移動を反映しない（同じ足で建値まで戻っても決済しない）', () => {
     const cs = [bar(0, 100, 100, 100, 100), bar(60, 100, 101.2, 99.5, 100.1)];
-    const r = processOrderRange(cs, 0, 1, [pos({ sl: 98, beMove: true })], [], [], 0, 2);
+    const r = processOrderRange(cs, 0, 1, [pos({ sl: 98, beMove: 50 })], [], [], 0, 2);
     expect(r.closedTrades).toHaveLength(0);
     expect(r.positions[0].sl).toBe(100);
   });
 
   it('SELL: 安値がSL幅の50%に届いたらSLが建値へ移る', () => {
     const cs = [bar(0, 100, 100, 100, 100), bar(60, 100, 100.5, 98.8, 99)];
-    const r = processOrderRange(cs, 0, 1, [pos({ side: 'SELL', sl: 102, beMove: true })], [], [], 0, 2);
+    const r = processOrderRange(cs, 0, 1, [pos({ side: 'SELL', sl: 102, beMove: 50 })], [], [], 0, 2);
     expect(r.positions[0].sl).toBe(100);
     expect(r.positions[0].slOrig).toBe(102);
   });
@@ -170,13 +182,13 @@ describe('processOrderRange: SLを建値へ（50%）', () => {
     const cs = [bar(0, 100, 100, 100, 100), bar(60, 100, 105, 99.9, 104)];
     expect(processOrderRange(cs, 0, 1, [pos({ sl: 98 })], [], [], 0, 2).positions[0].sl).toBe(98);
     const cs2 = [bar(0, 100, 100, 100, 100), bar(60, 103, 105, 102.5, 104)];
-    expect(processOrderRange(cs2, 0, 1, [pos({ sl: 102, beMove: true })], [], [], 0, 2).positions[0].slOrig).toBeUndefined();
+    expect(processOrderRange(cs2, 0, 1, [pos({ sl: 102, beMove: 50 })], [], [], 0, 2).positions[0].slOrig).toBeUndefined();
   });
 
   it('指値が約定したポジションへbeMoveを引き継ぐ', () => {
-    const order: PendingOrder = { id: 1, side: 'BUY', type: 'limit', price: 100, lots: 1000, sl: 98, beMove: true };
+    const order: PendingOrder = { id: 1, side: 'BUY', type: 'limit', price: 100, lots: 1000, sl: 98, beMove: 50 };
     const cs = [bar(0, 100, 100, 100, 100), bar(60, 100, 100.5, 99.5, 100)];
-    expect(processOrderRange(cs, 0, 1, [], [order], [], 0, 2).positions[0].beMove).toBe(true);
+    expect(processOrderRange(cs, 0, 1, [], [order], [], 0, 2).positions[0].beMove).toBe(50);
   });
 });
 
