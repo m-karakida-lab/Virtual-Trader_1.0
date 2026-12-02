@@ -91,6 +91,42 @@ export interface TradeStats {
   // 保有期間帯別分析: デイトレ〜スイングのどの帯で取引しているか・その帯の勝率感を掴む用
   byHoldBucket: { key: string; label: string; count: number; pnl: number }[];
 
+  // 方向別（BUY/SELL）の件数・勝ち/負け/引分・損益。上位足の方向に逆らう側の負けを見つける用
+  byDirection: DirectionStats[];
+
+}
+
+// 区分ごとの勝ち/引分/負けの集計（方向別・SL幅帯別で共通）
+export interface OutcomeStats {
+  key: string;
+  label: string;
+  count: number;
+  wins: number;
+  losses: number;
+  draws: number; // 損益ちょうど0（建値撤退）
+  pnl: number;
+  winRatePct: number | null;
+  noLossRatePct: number | null; // 負けていない割合（勝ち＋引分）
+}
+export type DirectionStats = OutcomeStats & { side: 'BUY' | 'SELL' };
+
+function outcomeStats(key: string, label: string, ts: ClosedTrade[]): OutcomeStats {
+  const wins = ts.filter(t => t.pnl > 0).length;
+  const losses = ts.filter(t => t.pnl < 0).length;
+  const draws = ts.length - wins - losses;
+  return {
+    key, label, count: ts.length, wins, losses, draws,
+    pnl: ts.reduce((s, t) => s + t.pnl, 0),
+    winRatePct: ts.length > 0 ? (wins / ts.length) * 100 : null,
+    noLossRatePct: ts.length > 0 ? ((wins + draws) / ts.length) * 100 : null,
+  };
+}
+
+export function directionStats(trades: ClosedTrade[]): DirectionStats[] {
+  return (['BUY', 'SELL'] as const).map(side => ({
+    ...outcomeStats(side, side === 'BUY' ? 'BUY（ロング）' : 'SELL（ショート）', trades.filter(t => t.side === side)),
+    side,
+  }));
 }
 
 export function computeTradeStats(trades: ClosedTrade[], initialBalance: number): TradeStats {
@@ -208,6 +244,6 @@ export function computeTradeStats(trades: ClosedTrade[], initialBalance: number)
     avgTradesPerWeek, avgTradesPerMonth, avgWinsPerMonth, avgLossesPerMonth, largestWin, largestLoss,
     elapsedDays, elapsedMonths, avgHoldSec, avgHoldWinSec, avgHoldLossSec,
     maxLots, winRatePct, lossRatePct, drawRatePct, noLossRatePct, avgPlannedRR, rrSetCount,
-    bySession, byWeekday, byHoldBucket,
+    bySession, byWeekday, byHoldBucket, byDirection: directionStats(sorted),
   };
 }

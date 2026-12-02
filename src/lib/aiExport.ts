@@ -120,6 +120,13 @@ export function buildAiAnalysisMarkdown(params: {
   for (const s of rs.bySession) p(`| ${s.label} | ${s.count} | ${money(sym, s.pnl)} |`);
   p('');
 
+  p('## 方向別（BUY / SELL）');
+  p('');
+  p('| 方向 | 件数 | 勝ち | 引分 | 負け | 勝率 | 負けていない割合 | 損益 |');
+  p('|---|---|---|---|---|---|---|---|');
+  for (const d of rs.byDirection) p(`| ${d.label} | ${d.count} | ${d.wins} | ${d.draws} | ${d.losses} | ${nn(d.winRatePct, v => v.toFixed(1) + '%')} | ${nn(d.noLossRatePct, v => v.toFixed(1) + '%')} | ${money(sym, d.pnl)} |`);
+  p('');
+
   p('## 曜日別（エントリー曜日、月〜金）');
   p('');
   p('| 曜日 | 件数 | 損益 |');

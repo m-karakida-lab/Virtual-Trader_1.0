@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { computeTradeStats, plannedRR } from './tradeStats';
+import { computeTradeStats, directionStats, plannedRR } from './tradeStats';
 import type { ClosedTrade } from '../types';
 
 const t = (over: Partial<ClosedTrade>): ClosedTrade => ({
@@ -37,5 +37,30 @@ describe('勝ち・負け・引分（建値撤退）の件数と率', () => {
     expect(e.drawCount).toBe(0);
     expect(e.drawRatePct).toBeNull();
     expect(e.noLossRatePct).toBeNull();
+  });
+});
+
+describe('方向別（BUY/SELL）の成績', () => {
+  const trades = [
+    t({ id: 1, side: 'BUY', pnl: 500 }), t({ id: 2, side: 'BUY', pnl: 606 }), t({ id: 3, side: 'BUY', pnl: 0 }),
+    t({ id: 4, side: 'BUY', pnl: 0 }), t({ id: 5, side: 'BUY', pnl: 0 }),
+    t({ id: 6, side: 'SELL', pnl: -300 }), t({ id: 7, side: 'SELL', pnl: -291 }), t({ id: 8, side: 'SELL', pnl: 0 }), t({ id: 9, side: 'SELL', pnl: 0 }),
+  ];
+  const [buy, sell] = directionStats(trades);
+  it('件数・勝ち/引分/負け・損益を方向ごとに集計する', () => {
+    expect([buy.count, buy.wins, buy.draws, buy.losses, buy.pnl]).toEqual([5, 2, 3, 0, 1106]);
+    expect([sell.count, sell.wins, sell.draws, sell.losses, sell.pnl]).toEqual([4, 0, 2, 2, -591]);
+  });
+  it('勝率と負けていない割合', () => {
+    expect(buy.winRatePct).toBeCloseTo(40, 5);
+    expect(buy.noLossRatePct).toBeCloseTo(100, 5);
+    expect(sell.winRatePct).toBeCloseTo(0, 5);
+    expect(sell.noLossRatePct).toBeCloseTo(50, 5);
+  });
+  it('片方向しか無ければ、無い側は0件で率はnull。computeTradeStatsにも載る', () => {
+    const only = directionStats([t({ side: 'BUY', pnl: 1 })]);
+    expect(only[1].count).toBe(0);
+    expect(only[1].winRatePct).toBeNull();
+    expect(computeTradeStats(trades, 10000).byDirection.map(d => d.count)).toEqual([5, 4]);
   });
 });

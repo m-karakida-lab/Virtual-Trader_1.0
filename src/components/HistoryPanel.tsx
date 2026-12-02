@@ -540,6 +540,38 @@ export function HistoryPanel() {
 
         {sorted.length > 0 && (
           <div style={{ border: '1px solid #1e1e1e', borderRadius: '4px', padding: '14px 16px', flexShrink: 0 }}>
+            <div style={{ ...sectionTitle, marginBottom: '10px' }}>■方向別分析（BUY / SELL）</div>
+            <div style={{ color: '#555', fontSize: '11px', marginBottom: '10px' }}>上位足の方向に逆らう側で負けを拾っていないかの確認用。引分＝損益ちょうど0（建値撤退）</div>
+            <table style={{ borderCollapse: 'collapse', fontSize: '13px', color: '#aaa' }}>
+              <thead>
+                <tr style={{ color: '#666', textAlign: 'right' }}>
+                  {['方向', '件数', '勝ち', '引分', '負け', '勝率', '負けていない割合', '損益'].map((h, i) => (
+                    <th key={h} style={{ padding: '4px 14px', fontWeight: 400, textAlign: i === 0 ? 'left' : 'right' }}>{h}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {rs.byDirection.map(d => (
+                  <tr key={d.side} style={{ borderTop: '1px solid #161616' }}>
+                    <td style={{ padding: '6px 14px', fontWeight: 700, color: d.side === 'BUY' ? '#42a5f5' : '#ab47bc' }}>{d.label}</td>
+                    <td style={{ padding: '6px 14px', textAlign: 'right' }}>{d.count}</td>
+                    <td style={{ padding: '6px 14px', textAlign: 'right', color: '#26a69a' }}>{d.wins}</td>
+                    <td style={{ padding: '6px 14px', textAlign: 'right', color: '#9aa0a6' }}>{d.draws}</td>
+                    <td style={{ padding: '6px 14px', textAlign: 'right', color: '#ef5350' }}>{d.losses}</td>
+                    <td style={{ padding: '6px 14px', textAlign: 'right' }}>{nn(d.winRatePct, v => fmtPct(v))}</td>
+                    <td style={{ padding: '6px 14px', textAlign: 'right' }}>{nn(d.noLossRatePct, v => fmtPct(v))}</td>
+                    <td style={{ padding: '6px 14px', textAlign: 'right', fontWeight: 700, color: d.pnl >= 0 ? '#26a69a' : '#ef5350' }}>
+                      {d.pnl >= 0 ? '+' : ''}{sym}{fmt(d.pnl)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        {sorted.length > 0 && (
+          <div style={{ border: '1px solid #1e1e1e', borderRadius: '4px', padding: '14px 16px', flexShrink: 0 }}>
             <div style={{ ...sectionTitle, marginBottom: '10px' }}>■セッション別分析</div>
             <div style={{ color: '#555', fontSize: '11px', marginBottom: '10px' }}>エントリー時刻（JST）が属するセッション基準</div>
             <SessionSplitBar
